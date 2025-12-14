@@ -1,255 +1,129 @@
-# KiCad Gemini LLM Integration - Project Context Recovery
+# KiCad 9.0 Gemini AI Integration - Project Context
 
-**Last Updated**: 2025-12-12 (Session 5 - Async/Cancel + Provider Config UX)
-**Purpose**: Context recovery document in case of shutdown
+**Last Updated:** 2025-12-14 (Session 6: Git Submodule & Stability)
+**Repository:** [jfalvarez1/kicad_LLM_fork](https://github.com/jfalvarez1/kicad_LLM_fork)
+**Status:** Alpha / v1.0.1 (Portable Release Candidate)
 
-## SESSION 5 PROGRESS - ASYNC/CANCEL + PROVIDER CONFIG UX
+## 1. Project Overview
 
-### Completed Tasks:
-1. Async + soft-cancel added to remaining AI dialogs:
-   - BOM Optimizer (ANALYZE toggles to CANCEL; results ignored if canceled/closed)
-   - Design Review (GENERATE toggles to CANCEL; results ignored if canceled/closed)
-2. Status correctness polish:
-   - BOM Optimizer and Design Review now show FAILED/ERROR when provider fails or JSON is invalid (previously could show COMPLETE).
-3. Provider configuration UX upgraded:
-   - CONFIG now opens a single settings dialog (API key/endpoint, timeout, max tokens, temperature) instead of multiple popups.
-4. Provider settings persistence:
-   - Per-provider timeoutSeconds is now saved/loaded in ai_providers.ini (Gemini/OpenAI/Claude/Ollama).
-5. Build stabilization:
-   - Fixed broken multiline wxT( "..." ) string literals introduced in earlier async edits (Ask Gemini, Doc Generator, Power Analysis).
-   - Rewrote Doc Generator OnGenerateClick to restore valid syntax and consistent error messaging.
+This project integrates **Google Gemini LLM** (and other providers like OpenAI, Claude, Ollama) directly into a custom fork of **KiCad 9.0 Eeschema** (Schematic Editor).
 
-### Files Modified (Session 5):
-- `kicad-source/eeschema/dialogs/dialog_bom_optimizer.cpp`
-- `kicad-source/eeschema/dialogs/dialog_bom_optimizer.h`
-- `kicad-source/eeschema/dialogs/dialog_design_review.cpp`
-- `kicad-source/eeschema/dialogs/dialog_design_review.h`
-- `kicad-source/eeschema/dialogs/dialog_doc_generator.cpp`
-- `kicad-source/eeschema/dialogs/dialog_ask_gemini.cpp`
-- `kicad-source/eeschema/dialogs/dialog_power_analysis.cpp`
-- `kicad-source/eeschema/dialogs/panel_ai_provider.cpp`
-- `kicad-source/eeschema/dialogs/panel_ai_provider.h`
-- `kicad-source/eeschema/ai/ai_provider_manager.cpp`
+Unlike Python plugins for Pcbnew, this is a **native C++ integration** built into the core `eeschema.exe` binary. It features a custom "Synthwave" UI theme for AI dialogs and provides real-time circuit analysis, documentation generation, and BOM optimization.
+
+### Key Features
+*   **Ask Assistant:** Chat with context-aware AI about your schematic.
+*   **BOM Optimizer:** AI-driven analysis for component consolidation, cost reduction, and availability.
+*   **Design Review:** Automated checklist for common circuit errors (unconnected pins, power rail mismatches, etc.).
+*   **Doc Generator:** Auto-generates technical documentation and functional block diagrams.
+*   **Power Analysis:** Estimates power consumption per rail.
+*   **Synthwave UI:** Custom dark/neon theme for all AI dialogs with flicker-free rendering.
 
 ---
 
-## SESSION 4 PROGRESS - POWER/DOC/ASK UX POLISH
+## 2. Architecture & File Structure
 
-### Completed Tasks:
-1. Power Analysis: switched to strict JSON output, parses results, and annotates the rail table with AI status + colors
-2. Doc Generator: treats "Error..." responses as failures (correct status + disables copy/export)
-3. Ask Gemini: added COPY RESPONSE + CLEAR buttons; status badge shows ERROR on provider failures
+The project uses a **Git Submodule + Overlay** pattern to keep the repository clean and manageable.
 
-### Files Modified (Session 4):
-- `kicad-source/eeschema/dialogs/dialog_power_analysis.cpp`
-- `kicad-source/eeschema/dialogs/dialog_doc_generator.cpp`
-- `kicad-source/eeschema/dialogs/dialog_ask_gemini.cpp`
-
----
-
-## SESSION 3 PROGRESS - AI DIALOGS HARDENED + SAFE APPLY
-
-### Completed Tasks:
-1. Fixed AI BOM Optimizer crash (null `m_statusLabel` member)
-2. BOM Optimizer: added structured JSON output + “Proposed Changes” checklist + undoable Apply
-3. Design Review: switched to structured JSON output and populated checklist tree from parsed results
-4. Build/rebuild loop stabilized: `build_eeschema.bat` ensures MSYS2/UCRT64 PATH inside bash, then `copy_eeschema.bat` installs updated `eeschema.exe` and `_eeschema.dll`
-
-### Files Modified (Session 3):
-- `kicad-source/eeschema/dialogs/dialog_bom_optimizer.cpp`
-- `kicad-source/eeschema/dialogs/dialog_bom_optimizer.h`
-- `kicad-source/eeschema/dialogs/dialog_design_review.cpp`
-- `build_eeschema.bat`
-
----
-
-## SESSION 2 PROGRESS - BUILD COMPLETE!
-
-### Completed Tasks:
-1. MSYS2 environment verified at C:\msys64
-2. KiCad 9.0 fork built successfully (eeschema.exe, pcbnew.exe)
-3. Installation completed to kicad-custom/
-4. Title modified to "Schematic Editor LLM"
-5. Incremental rebuild completed with title changes
-6. Architecture exploration completed for Gemini integration
-
-### Custom Build Location:
+### Directory Structure
 ```
-C:\Users\juanf\Desktop\Claude\Kicad_Chatgpt\kicad-custom\bin\eeschema.exe
+root/
+├── kicad-source/          # [Submodule] Official KiCad 9.0 source code (GitLab)
+├── src_overlay/           # [Source of Truth] Custom C++ files and modified headers
+├── kicad-custom/          # [Build Output] Where the compiled binaries are installed
+├── installer_package/     # [Release] Portable distribution folder (bin/lib/share)
+├── build-scripts/         # Legacy build helper scripts
+├── restore_changes.py     # Script to copy src_overlay -> kicad-source
+├── backup_changes.py      # Script to copy kicad-source -> src_overlay
+├── build_eeschema.bat     # Primary build script for incremental changes
+└── copy_eeschema.bat      # Helper to update binaries in kicad-custom/bin
 ```
 
-### Files Modified:
-- `kicad-source/eeschema/sch_edit_frame.cpp` - Title changed to "Schematic Editor LLM"
-- `kicad-source/eeschema/menubar.cpp` - Menu quit text updated
+### Workflow
+1.  **Code:** You modify files in `kicad-source/`.
+2.  **Build:** Run `build_eeschema.bat` to compile and install to `kicad-custom/`.
+3.  **Persist:** Run `python backup_changes.py` to save your changes to `src_overlay/`.
+4.  **Commit:** Commit `src_overlay/` and the `kicad-source` submodule pointer.
+
+**Why?** This avoids forking the entire massive KiCad repo and makes it easy to rebase on newer KiCad versions.
 
 ---
 
-## PROJECT GOAL
+## 3. Implementation Details
 
-Integrate Google Gemini LLM directly into a forked KiCad 9.0 Schematic Editor (eeschema), providing AI-powered circuit analysis and component tips as a **built-in feature** (not a standalone Python plugin).
+### AI Provider System (`eeschema/ai/`)
+*   **`AI_PROVIDER_MANAGER`:** Central singleton managing the active provider.
+*   **`AI_PROVIDER` Interface:** Abstract base class for all LLMs.
+*   **Implementations:** `AI_PROVIDER_GEMINI`, `_OPENAI`, `_CLAUDE`, `_OLLAMA`.
+*   **Config Persistence:** Settings (API keys, models, timeouts) are saved in `ai_providers.ini` via `PANEL_AI_PROVIDER`.
 
----
-
-## CURRENT STATE SUMMARY
-
-### Build Status: Built + installed (kicad-custom/)
-
-NOTE: The script table below is from earlier sessions and may be stale; the current incremental rebuild loop is:
-1) `build_eeschema.bat`
-2) `copy_eeschema.bat`
-
-| Step | Script | Status |
-|------|--------|--------|
-| 1 | 01_install_msys2.bat | Done (C:\msys64 exists) |
-| 2 | 02_install_dependencies.bat | Likely Done |
-| 3 | 03_clone_kicad.bat | Done (kicad-source/ exists, branch 9.0) |
-| 4 | 04_build_kicad.bat | **INTERRUPTED** - partial build |
-| 5 | 05_test_build.bat | Not Started |
-| 6 | 06_modify_title.bat | Not Started |
-| 7 | 07_rebuild.bat | Not Started |
-| 8 | 08_verify_modification.bat | Not Started |
-
-### Build Artifacts Found (Partial Build)
-
-**Built successfully**:
-- kicad-source/build/release/kicad/kicad.exe
-- kicad-source/build/release/kicad/kicad-cli.exe
-- kicad-source/build/release/gerbview/gerbview.exe
-- kicad-source/build/release/pcb_calculator/pcb_calculator.exe
-- kicad-source/build/release/pagelayout_editor/pl_editor.exe
-- kicad-source/build/release/bitmap2component/bitmap2component.exe
-- kicad-source/build/release/qa/tests/* (test executables)
-
-**NOT built yet**:
-- eeschema.exe (Schematic Editor) - **THIS IS THE TARGET**
-- pcbnew.exe (PCB Editor)
-
-**NOT installed**:
-- kicad-custom/ directory does not exist (make install not completed)
+### UI Integration (`eeschema/dialogs/`)
+*   **`SCH_EDIT_FRAME`:** Modified to include "AI Assistant" menu and toolbar actions.
+*   **Dialogs:** `DIALOG_ASK_GEMINI`, `DIALOG_BOM_OPTIMIZER`, `DIALOG_DOC_GENERATOR`, etc.
+*   **`SYNTHWAVE_CHECKBOX`:** Custom widget for the neon UI theme.
+*   **Threading:** AI requests run in `std::thread` to keep the UI responsive.
+*   **Safety:** `RequestGuard` prevents "double-click" API spam.
 
 ---
 
-## FILE STRUCTURE
+## 4. Current Status (Session 6 Achievements)
 
-```
-C:\Users\juanf\Desktop\Claude\Kicad_Chatgpt\
-├── kicad-source/              # KiCad 9.0 source (cloned from GitLab)
-│   ├── eeschema/              # Schematic Editor source - TO MODIFY
-│   │   ├── sch_edit_frame.cpp # Main window (title modification here)
-│   │   ├── menubar.cpp        # Menu definitions
-│   │   └── tools/             # Tools and actions
-│   └── build/release/         # Build output (partial)
-│
-├── build-scripts/             # Sequential build scripts (01-08)
-│
-├── kicad_llm_assistant/       # Existing PCB plugin (OpenAI, for pcbnew)
-│   └── __init__.py            # Uses pcbnew Python API
-│
-├── archive-python-viewer/     # Python prototypes
-│   ├── ask_gemini.pyw         # Standalone Gemini assistant (synthwave UI)
-│   └── schematic_viewer.pyw   # Schematic viewer
-│
-├── msys2-installer.exe        # MSYS2 installer (already installed)
-└── PROJECT_CONTEXT.md         # THIS FILE
-```
+### Git & Stability
+*   **Fixed `nul` issue:** Resolved Windows device name conflict preventing git operations.
+*   **Submodule Setup:** Converted `kicad-source` to a proper Git submodule pointing to `https://gitlab.com/kicad/code/kicad.git`.
+*   **CLI Crash Fix:** Diagnosed `node-pty` issue with Node v24 (CLI side).
+*   **Backup/Restore:** Created robust python scripts to manage the overlay workflow.
+
+### Codebase
+*   **Release v1.0.1:** Binaries are stable.
+*   **Async/Cancel:** All dialogs support asynchronous cancellation.
+*   **Rate Limiting:** Gemini provider respects 15 RPM limit with exponential backoff.
 
 ---
 
-## EXISTING CODE ASSETS
+## 5. How to Resume Development
 
-### 1. ask_gemini.pyw (Python Prototype)
-- **API**: Google Gemini 2.0 Flash
-- **Features**: Synthwave UI, electronics Q&A, quick question buttons
-- **API Key**: Hardcoded (REDACTED_REVOKED_KEY)
-- **Status**: Working standalone Python app
+### Prerequisites
+*   Windows 10/11
+*   MSYS2 (UCRT64 environment) installed at `C:\msys64` (or configured in `build_eeschema.bat`).
+*   Python 3.10+ (for helper scripts).
 
-### 2. kicad_llm_assistant/__init__.py (KiCad Plugin)
-- **API**: OpenAI GPT-4o-mini
-- **Target**: PCB Editor (pcbnew) only
-- **Features**: Component analysis for selected footprints
-- **Limitation**: Uses pcbnew Python API - NOT available in eeschema
-
----
-
-## IMPLEMENTATION PLAN
-
-### Phase 1: Complete Vanilla Build (Current)
-1. Resume/complete build with 04_build_kicad.bat or manually in MSYS2
-2. Run 05_test_build.bat to verify build matches stock KiCad
-3. Run 06_modify_title.bat to change title to "Schematic Editor LLM"
-4. Run 07_rebuild.bat for incremental rebuild
-5. Verify modification works
-
-### Phase 2: Add LLM Integration to Eeschema
-Key files to modify:
-- `eeschema/sch_edit_frame.cpp` - Add LLM assistant panel/dialog
-- `eeschema/menubar.cpp` - Add "Ask Gemini" menu item
-- `eeschema/tools/` - Add new tool for LLM queries
-- `eeschema/CMakeLists.txt` - Add libcurl/HTTP dependencies
-
-### Phase 3: Implement Gemini API Integration
-- Add HTTP client code (libcurl or native)
-- Create Gemini API wrapper class
-- Extract schematic data (components, connections, nets)
-- Build prompts with circuit context
-- Display responses in UI
+### Steps
+1.  **Restore Source:** If `kicad-source` is empty or fresh:
+    ```powershell
+    git submodule update --init --recursive
+    python restore_changes.py
+    ```
+2.  **Build:**
+    ```powershell
+    .\build_eeschema.bat
+    ```
+    *This script sets up the MSYS2 environment, runs `ninja` in `kicad-source/build/release`, and installs to `kicad-custom`.*
+3.  **Run:**
+    ```powershell
+    kicad-custom\bin\eeschema.exe
+    ```
+4.  **Save Changes:**
+    If you edit any C++ files, run:
+    ```powershell
+    python backup_changes.py
+    git add src_overlay
+    git commit -m "Update AI features..."
+    ```
 
 ---
 
-## TECHNICAL NOTES
+## 6. Known Issues & Pending Tasks
 
-### Portable/Packaged Build Note
-
-- KiCad 9.x uses Python internally for scripting/plugins. This fork **keeps Python enabled**, but the distributable build is made portable by **bundling the MSYS2/UCRT64 Python runtime inside the install** (`bin/python*.exe`, `bin/libpython*.dll`, `lib/pythonX.Y/...`). End users should not need to install MSYS2 or a separate Python to launch the app.
-
-### Why Built-in vs Plugin?
-- Eeschema (Schematic Editor) does NOT support Python action plugins like pcbnew
-- Only pcbnew has the ActionPlugin API
-- To add LLM to eeschema, must modify C++ source and recompile
-
-### Key APIs for Schematic Data
-- `SCH_EDIT_FRAME` - Main schematic editor frame
-- `SCHEMATIC` - Contains all schematic data
-- `SCH_SYMBOL` - Individual symbol/component
-- `CONNECTION_GRAPH` - Net connectivity information
-
-### Gemini API Details
-- Endpoint: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent`
-- Auth: API key in URL parameter
-- Format: JSON POST with contents array
+1.  **Zip Creation Timeout:** The automated zip creation script timed out previously. Needs optimization or manual zipping of `installer_package`.
+2.  **Git Description Warning:** Build log shows `git describe` warning. Cosmetic only.
+3.  **Documentation:** `docs/index.html` exists but needs content expansion for end-users.
+4.  **Testing:** Portable release needs validation on a clean machine (VM or Sandbox).
 
 ---
 
-## TO RESUME BUILD
+## 7. Helpful Commands
 
-### Option A: Run Build Script
-```batch
-cd C:\Users\juanf\Desktop\Claude\Kicad_Chatgpt\build-scripts
-04_build_kicad.bat
-```
-
-### Option B: Manual MSYS2 Build
-```bash
-# Open MSYS2 UCRT64 terminal
-cd /c/Users/juanf/Desktop/Claude/Kicad_Chatgpt/kicad-source/build/release
-make -j$(nproc)
-make install
-```
-
----
-
-## IMPORTANT REMINDERS
-
-1. Build takes 30-60 minutes for fresh build, 2-5 minutes for incremental
-2. Need 8+ GB RAM and 15-20 GB disk space
-3. Close other heavy programs during build
-4. If build fails, check MSYS2 has all dependencies installed
-5. After any source changes, run 07_rebuild.bat for incremental rebuild
-
-## SESSION 5 COMPLETE - CRITICAL FIXES & PACKAGING
-### Completed Tasks:
-1. **Crash Fix**: Resolved BOM Optimizer crash.
-2. **Rate Limiting**: Implemented Gemini 15 RPM limit + retry backoff.
-3. **UI Fixes**: Stopped Synthwave panel flickering.
-4. **Release v1.0.1**: Updated installer package with hardened binaries.
-5. **Documentation**: Created CURRENT_STATUS.md.
+*   **Rebuild & Launch:** `build_eeschema.bat` (automatically copies and updates).
+*   **Just Copy:** `copy_eeschema.bat` (if you manually built in IDE).
+*   **Backup Code:** `python backup_changes.py`
+*   **Restore Code:** `python restore_changes.py`
