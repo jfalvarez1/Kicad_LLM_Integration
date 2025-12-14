@@ -1,0 +1,51 @@
+# KiCad Source & Build Artifacts
+kicad-source/
+kicad-custom/
+build/
+installer_output/
+installer_package/
+ai_binaries/
+archive-python-viewer/
+
+# Build artifacts
+*.exe
+*.dll
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+*.zip
+*.7z
+*.tar.gz
+*.msi
+
+# Logs and temporary files
+*.log
+*.txt
+tmp*
+cc1_err.txt
+cc1_out.txt
+gpp_err.txt
+gpp_out.txt
+build_log.txt
+build_output.txt
+llmtranscript_latest.txt
+
+# Editor/IDE
+.vscode/
+.idea/
+.claude/
+*.swp
+*~
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+env/
+
+# OS specific
+.DS_Store
+Thumbs.db

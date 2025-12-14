@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KiCad AI Features Documentation</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+
+        :root {
+            --synth-bg-dark: #0d0221;
+            --synth-bg-mid: #190b35;
+            --synth-pink: #ff2975;
+            --synth-cyan: #00ffff;
+            --synth-purple: #9d4edd;
+            --synth-yellow: #ffe66d;
+            --synth-orange: #ff6b35;
+            --synth-green: #00ff64;
+            --synth-text: #ffffff;
+            --synth-grid: #2a1052;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background: linear-gradient(180deg, var(--synth-bg-dark) 0%, var(--synth-bg-mid) 50%, #2a1052 100%);
+            color: var(--synth-text);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* Animated grid background */
+        .grid-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image:
+                linear-gradient(var(--synth-grid) 1px, transparent 1px),
+                linear-gradient(90deg, var(--synth-grid) 1px, transparent 1px);
+            background-size: 50px 50px;
+            perspective: 500px;
+            z-index: -1;
+            opacity: 0.3;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            padding: 60px 0;
+            position: relative;
+        }
+
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 3.5rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, var(--synth-pink), var(--synth-cyan), var(--synth-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-shadow: 0 0 40px rgba(255, 41, 117, 0.5);
+            margin-bottom: 20px;
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+
+        @keyframes glow {
+            from { filter: drop-shadow(0 0 20px var(--synth-pink)); }
+            to { filter: drop-shadow(0 0 40px var(--synth-cyan)); }
+        }
+
+        .subtitle {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            color: var(--synth-cyan);
+            letter-spacing: 4px;
+        }
+
+        /* Navigation */
+        nav {
+            background: rgba(13, 2, 33, 0.9);
+            border: 1px solid var(--synth-purple);
+            border-radius: 10px;
+            padding: 20px;
+            margin: 40px 0;
+            box-shadow: 0 0 30px rgba(157, 78, 221, 0.3);
+        }
+
+        nav h2 {
+            font-family: 'Orbitron', sans-serif;
+            color: var(--synth-yellow);
+            margin-bottom: 15px;
+            font-size: 1.3rem;
+        }
+
+        nav ul {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            list-style: none;
+        }
+
+        nav a {
+            display: inline-block;
+            padding: 10px 20px;
+            background: linear-gradient(135deg, rgba(255, 41, 117, 0.2), rgba(157, 78, 221, 0.2));
+            border: 1px solid var(--synth-pink);
+            border-radius: 5px;
+            color: var(--synth-text);
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        nav a:hover {
+            background: linear-gradient(135deg, var(--synth-pink), var(--synth-purple));
+            box-shadow: 0 0 20px var(--synth-pink);
+            transform: translateY(-2px);
+        }
+
+        /* Feature Sections */
+        .feature-section {
+            background: rgba(13, 2, 33, 0.85);
+            border: 1px solid var(--synth-purple);
+            border-radius: 15px;
+            padding: 40px;
+            margin: 40px 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .feature-section::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--synth-pink), var(--synth-cyan), var(--synth-purple));
+        }
+
+        .feature-section h2 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .feature-section h2 .icon {
+            width: 50px;
+            height: 50px;
+            background: linear-gradient(135deg, var(--synth-pink), var(--synth-purple));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        .feature-section h3 {
+            color: var(--synth-cyan);
+            font-size: 1.3rem;
+            margin: 25px 0 15px;
+            padding-left: 15px;
+            border-left: 3px solid var(--synth-cyan);
+        }
+
+        .feature-section p {
+            color: #cccccc;
+            margin-bottom: 15px;
+            font-size: 1.05rem;
+        }
+
+        /* Feature Lists */
+        .feature-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+
+        .feature-item {
+            background: rgba(42, 16, 82, 0.5);
+            border: 1px solid var(--synth-grid);
+            border-radius: 10px;
+            padding: 20px;
+            transition: all 0.3s ease;
+        }
+
+        .feature-item:hover {
+            border-color: var(--synth-cyan);
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);
+        }
+
+        .feature-item h4 {
+            color: var(--synth-yellow);
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+        }
+
+        .feature-item p {
+            font-size: 0.95rem;
+            color: #aaaaaa;
+        }
+
+        /* Code/Command Boxes */
+        .code-box {
+            background: #0a0015;
+            border: 1px solid var(--synth-purple);
+            border-radius: 8px;
+            padding: 20px;
+            margin: 15px 0;
+            font-family: 'Courier New', monospace;
+            color: var(--synth-green);
+            overflow-x: auto;
+        }
+
+        .code-box .path {
+            color: var(--synth-cyan);
+        }
+
+        .code-box .highlight {
+            color: var(--synth-yellow);
+        }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+
+        th, td {
+            padding: 15px;
+            text-align: left;
+            border: 1px solid var(--synth-grid);
+        }
+
+        th {
+            background: linear-gradient(135deg, rgba(255, 41, 117, 0.3), rgba(157, 78, 221, 0.3));
+            color: var(--synth-cyan);
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.9rem;
+        }
+
+        td {
+            background: rgba(10, 0, 21, 0.5);
+        }
+
+        tr:hover td {
+            background: rgba(42, 16, 82, 0.5);
+        }
+
+        /* Badges */
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .badge-pink { background: var(--synth-pink); color: white; }
+        .badge-cyan { background: var(--synth-cyan); color: black; }
+        .badge-purple { background: var(--synth-purple); color: white; }
+        .badge-yellow { background: var(--synth-yellow); color: black; }
+        .badge-green { background: var(--synth-green); color: black; }
+
+        /* Provider Cards */
+        .provider-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
+            margin: 25px 0;
+        }
+
+        .provider-card {
+            background: linear-gradient(135deg, rgba(13, 2, 33, 0.9), rgba(42, 16, 82, 0.5));
+            border: 2px solid;
+            border-radius: 15px;
+            padding: 25px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .provider-card.gemini { border-color: #4285f4; }
+        .provider-card.openai { border-color: #10a37f; }
+        .provider-card.claude { border-color: #d97706; }
+        .provider-card.ollama { border-color: #ffffff; }
+
+        .provider-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .provider-card h4 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.3rem;
+            margin-bottom: 10px;
+        }
+
+        .provider-card.gemini h4 { color: #4285f4; }
+        .provider-card.openai h4 { color: #10a37f; }
+        .provider-card.claude h4 { color: #d97706; }
+        .provider-card.ollama h4 { color: #ffffff; }
+
+        /* Tip Boxes */
+        .tip-box {
+            background: linear-gradient(135deg, rgba(0, 255, 100, 0.1), rgba(0, 255, 255, 0.1));
+            border-left: 4px solid var(--synth-green);
+            border-radius: 0 10px 10px 0;
+            padding: 20px;
+            margin: 20px 0;
+        }
+
+        .tip-box h4 {
+            color: var(--synth-green);
+            margin-bottom: 10px;
+        }
+
+        .warning-box {
+            background: linear-gradient(135deg, rgba(255, 107, 53, 0.1), rgba(255, 41, 117, 0.1));
+            border-left: 4px solid var(--synth-orange);
+            border-radius: 0 10px 10px 0;
+            padding: 20px;
+            margin: 20px 0;
+        }
+
+        .warning-box h4 {
+            color: var(--synth-orange);
+            margin-bottom: 10px;
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 40px;
+            border-top: 1px solid var(--synth-grid);
+            margin-top: 60px;
+            color: #888;
+        }
+
+        footer a {
+            color: var(--synth-cyan);
+            text-decoration: none;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            h1 { font-size: 2rem; }
+            .feature-section { padding: 25px; }
+            nav ul { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+    <div class="grid-bg"></div>
+
+    <div class="container">
+        <header>
+            <h1>KiCad AI Features</h1>
+            <p class="subtitle">[ INTELLIGENT SCHEMATIC ANALYSIS SUITE ]</p>
+        </header>
+
+        <nav>
+            <h2>> QUICK NAVIGATION</h2>
+            <ul>
+                <li><a href="#overview">Overview</a></li>
+                <li><a href="#ai-assistant">AI Assistant</a></li>
+                <li><a href="#doc-generator">Documentation Generator</a></li>
+                <li><a href="#bom-optimizer">BOM Optimizer</a></li>
+                <li><a href="#power-analysis">Power Analysis</a></li>
+                <li><a href="#design-review">Design Review</a></li>
+                <li><a href="#providers">AI Providers</a></li>
+                <li><a href="#api-setup">API Setup</a></li>
+            </ul>
+        </nav>
+
+        <!-- Overview Section -->
+        <section id="overview" class="feature-section">
+            <h2><span class="icon">&#9889;</span> Overview</h2>
+            <p>This custom build of KiCad's Eeschema integrates advanced AI capabilities to assist hardware designers with schematic analysis, documentation, optimization, and review. All features are accessible from the <strong>Tools</strong> menu.</p>
+
+            <div class="feature-list">
+                <div class="feature-item">
+                    <h4>Multi-Provider Support</h4>
+                    <p>Choose between Google Gemini, OpenAI GPT-4, Anthropic Claude, or local Ollama models.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Vision-Enabled Analysis</h4>
+                    <p>AI can see your schematic image for context-aware analysis and recommendations.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Synthwave UI Theme</h4>
+                    <p>Retro-futuristic interface with animated backgrounds and neon glow effects.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Export Capabilities</h4>
+                    <p>Export all AI-generated content to text, markdown, or HTML formats.</p>
+                </div>
+            </div>
+
+            <div class="code-box">
+                <span class="path">Access Path:</span> Tools &rarr; <span class="highlight">AI Schematic Assistant</span> | <span class="highlight">AI Documentation Generator</span> | <span class="highlight">AI BOM Optimizer</span> | <span class="highlight">AI Power Analysis</span> | <span class="highlight">AI Design Review</span>
+            </div>
+        </section>
+
+        <!-- AI Assistant Section -->
+        <section id="ai-assistant" class="feature-section">
+            <h2><span class="icon">&#129302;</span> AI Schematic Assistant</h2>
+            <p>The main AI interface for interactive schematic analysis and Q&A. Ask questions about your design, get suggestions, and receive detailed explanations.</p>
+
+            <h3>Key Features</h3>
+            <div class="feature-list">
+                <div class="feature-item">
+                    <h4>Analyze Circuit</h4>
+                    <p>Get a comprehensive analysis of your circuit's purpose, functional blocks, and potential issues.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Suggest Improvements</h4>
+                    <p>Receive optimization suggestions for component selection, protection circuits, and best practices.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Explain Components</h4>
+                    <p>Understand what each component does and how they work together in your design.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Custom Queries</h4>
+                    <p>Ask any question about your schematic and receive AI-powered insights.</p>
+                </div>
+            </div>
+
+            <h3>How It Works</h3>
+            <ol style="margin-left: 25px; color: #cccccc;">
+                <li>Opens with your current schematic automatically captured</li>
+                <li>Select your preferred AI provider and model</li>
+                <li>Use quick action buttons or type custom questions</li>
+                <li>AI analyzes both the schematic image and extracted component data</li>
+                <li>Responses include detailed analysis with specific recommendations</li>
+            </ol>
+
+            <div class="tip-box">
+                <h4>&#128161; Pro Tip</h4>
+                <p>For best results, ensure your schematic has proper labels and reference designators. The AI uses this information to provide accurate analysis.</p>
+            </div>
+        </section>
+
+        <!-- Documentation Generator Section -->
+        <section id="doc-generator" class="feature-section">
+            <h2><span class="icon">&#128196;</span> AI Documentation Generator</h2>
+            <p>Automatically generate professional technical documentation from your schematic, including circuit descriptions, block diagrams, and pin assignments.</p>
+
+            <h3>Documentation Types</h3>
+            <table>
+                <tr>
+                    <th>Type</th>
+                    <th>Description</th>
+                    <th>Best For</th>
+                </tr>
+                <tr>
+                    <td><span class="badge badge-cyan">Circuit Description</span></td>
+                    <td>Detailed explanation of circuit functionality and operation</td>
+                    <td>Technical specs, datasheets</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge-pink">Block Diagram</span></td>
+                    <td>High-level functional block breakdown</td>
+                    <td>System overview, presentations</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge-purple">Pin Assignment</span></td>
+                    <td>Comprehensive pin mapping and signal descriptions</td>
+                    <td>PCB layout, testing</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge-yellow">Design Notes</span></td>
+                    <td>Manufacturing and assembly considerations</td>
+                    <td>Production handoff</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge-green">README</span></td>
+                    <td>Complete project documentation in markdown</td>
+                    <td>GitHub, project archives</td>
+                </tr>
+            </table>
+
+            <h3>Export Formats</h3>
+            <p>Generated documentation can be exported as:</p>
+            <ul style="margin-left: 25px; color: #cccccc;">
+                <li><strong>Markdown (.md)</strong> - For GitHub, GitLab, or documentation systems</li>
+                <li><strong>HTML (.html)</strong> - For web viewing or PDF conversion</li>
+                <li><strong>Plain Text (.txt)</strong> - Universal format</li>
+            </ul>
+        </section>
+
+        <!-- BOM Optimizer Section -->
+        <section id="bom-optimizer" class="feature-section">
+            <h2><span class="icon">&#128202;</span> AI BOM Optimizer</h2>
+            <p>Analyze and optimize your Bill of Materials for cost, availability, and manufacturing efficiency.</p>
+
+            <h3>Optimization Categories</h3>
+            <div class="feature-list">
+                <div class="feature-item">
+                    <h4>Cost Optimization</h4>
+                    <p>Find cheaper alternatives while maintaining specifications. Identifies expensive components and suggests budget-friendly replacements.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Availability Check</h4>
+                    <p>Flag potential supply chain issues, obsolete parts, and single-source components.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Value Consolidation</h4>
+                    <p>Reduce unique part numbers by consolidating similar values (e.g., 4.7k, 4.99k, 5.1k &rarr; all 4.7k).</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Full Analysis</h4>
+                    <p>Comprehensive review covering all aspects: cost, availability, consolidation, and recommendations.</p>
+                </div>
+            </div>
+
+            <h3>BOM Analysis Output</h3>
+            <p>The optimizer extracts and analyzes:</p>
+            <ul style="margin-left: 25px; color: #cccccc;">
+                <li>All component references and values</li>
+                <li>Footprint information</li>
+                <li>Library sources</li>
+                <li>Quantity counts</li>
+                <li>Potential alternatives with pricing estimates</li>
+            </ul>
+
+            <div class="warning-box">
+                <h4>&#9888; Important Note</h4>
+                <p>AI suggestions are estimates based on general knowledge. Always verify pricing and availability with actual distributors before making purchasing decisions.</p>
+            </div>
+        </section>
+
+        <!-- Power Analysis Section -->
+        <section id="power-analysis" class="feature-section">
+            <h2><span class="icon">&#9889;</span> AI Power Analysis</h2>
+            <p>Comprehensive power consumption and distribution analysis with per-component wattage calculations and total system power estimation.</p>
+
+            <h3>Power Analysis Features</h3>
+            <table>
+                <tr>
+                    <th>Feature</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td><strong>Power Rail Detection</strong></td>
+                    <td>Automatically identifies all power rails (VCC, VDD, GND, +3.3V, +5V, +12V, etc.)</td>
+                </tr>
+                <tr>
+                    <td><strong>Component Power List</strong></td>
+                    <td>Lists every component with estimated power consumption in Watts</td>
+                </tr>
+                <tr>
+                    <td><strong>Per-Rail Current</strong></td>
+                    <td>Estimates current draw on each power rail based on connected components</td>
+                </tr>
+                <tr>
+                    <td><strong>Total System Power</strong></td>
+                    <td>Calculates total power consumption in both Watts and milliwatts</td>
+                </tr>
+                <tr>
+                    <td><strong>Thermal Analysis</strong></td>
+                    <td>Identifies high-dissipation components and thermal considerations</td>
+                </tr>
+            </table>
+
+            <h3>Power Estimation Heuristics</h3>
+            <p>The tool uses intelligent heuristics to estimate power for different component types:</p>
+
+            <table>
+                <tr>
+                    <th>Component Type</th>
+                    <th>Reference</th>
+                    <th>Typical Estimate</th>
+                </tr>
+                <tr>
+                    <td>Resistors</td>
+                    <td>R*</td>
+                    <td>P = V²/R (capped at 0.5W)</td>
+                </tr>
+                <tr>
+                    <td>LEDs</td>
+                    <td>D* (LED)</td>
+                    <td>~60mW (20mA @ 3V)</td>
+                </tr>
+                <tr>
+                    <td>Microcontrollers</td>
+                    <td>U* (MCU)</td>
+                    <td>~100mW typical</td>
+                </tr>
+                <tr>
+                    <td>Op-Amps</td>
+                    <td>U* (OPAMP)</td>
+                    <td>~15mW typical</td>
+                </tr>
+                <tr>
+                    <td>Voltage Regulators</td>
+                    <td>U* (REG/LDO)</td>
+                    <td>~250mW (depends on load)</td>
+                </tr>
+                <tr>
+                    <td>Logic ICs (74xx)</td>
+                    <td>U* (74*)</td>
+                    <td>~20mW typical</td>
+                </tr>
+                <tr>
+                    <td>MOSFETs</td>
+                    <td>Q* (FET)</td>
+                    <td>~100mW (switching)</td>
+                </tr>
+                <tr>
+                    <td>BJTs</td>
+                    <td>Q*</td>
+                    <td>~50mW typical</td>
+                </tr>
+            </table>
+
+            <h3>AI-Enhanced Analysis</h3>
+            <p>Beyond basic calculations, the AI provides:</p>
+            <ul style="margin-left: 25px; color: #cccccc;">
+                <li>Power sequencing recommendations</li>
+                <li>Decoupling capacitor analysis</li>
+                <li>Bulk capacitor recommendations</li>
+                <li>Voltage drop warnings</li>
+                <li>Heat dissipation estimates</li>
+                <li>Thermal management suggestions</li>
+            </ul>
+
+            <div class="tip-box">
+                <h4>&#128161; Accuracy Note</h4>
+                <p>Power estimates are heuristic-based and provide a starting point for analysis. For precise power budgeting, refer to component datasheets and perform actual measurements.</p>
+            </div>
+        </section>
+
+        <!-- Design Review Section -->
+        <section id="design-review" class="feature-section">
+            <h2><span class="icon">&#9989;</span> AI Design Review</h2>
+            <p>Automated design review checklist generation with AI-powered verification. Ensures your design follows best practices before PCB layout.</p>
+
+            <h3>Review Categories</h3>
+            <div class="feature-list">
+                <div class="feature-item">
+                    <h4>Power Supply</h4>
+                    <p>Decoupling capacitors, bulk caps, voltage ratings, current ratings, protection circuits.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Signal Integrity</h4>
+                    <p>Termination resistors, pull-ups/pull-downs, ESD protection, impedance matching.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Connectivity</h4>
+                    <p>Floating inputs, unused pins, test points, net label consistency.</p>
+                </div>
+                <div class="feature-item">
+                    <h4>Documentation</h4>
+                    <p>Component values, reference designators, hierarchical consistency.</p>
+                </div>
+            </div>
+
+            <h3>Review Process</h3>
+            <ol style="margin-left: 25px; color: #cccccc;">
+                <li>Select the type of review (Quick, Standard, or Comprehensive)</li>
+                <li>AI analyzes schematic against checklist items</li>
+                <li>Issues are categorized as Pass, Warning, or Fail</li>
+                <li>Detailed recommendations provided for each issue</li>
+                <li>Export report for documentation</li>
+            </ol>
+
+            <h3>Checklist Items</h3>
+            <table>
+                <tr>
+                    <th>Category</th>
+                    <th>Check Items</th>
+                </tr>
+                <tr>
+                    <td>Power</td>
+                    <td>Decoupling near ICs, bulk caps present, proper voltage ratings, current capacity</td>
+                </tr>
+                <tr>
+                    <td>Input Protection</td>
+                    <td>ESD protection on I/O, TVS diodes, input clamping, reverse polarity protection</td>
+                </tr>
+                <tr>
+                    <td>Signal Quality</td>
+                    <td>Series termination, parallel termination, AC coupling where needed</td>
+                </tr>
+                <tr>
+                    <td>Reliability</td>
+                    <td>Component derating, temperature considerations, MTBF factors</td>
+                </tr>
+                <tr>
+                    <td>Testability</td>
+                    <td>Test points, debug headers, programming interfaces accessible</td>
+                </tr>
+            </table>
+        </section>
+
+        <!-- AI Providers Section -->
+        <section id="providers" class="feature-section">
+            <h2><span class="icon">&#127760;</span> Supported AI Providers</h2>
+            <p>Choose the AI provider that best fits your needs. All providers support text analysis; vision support varies.</p>
+
+            <div class="provider-grid">
+                <div class="provider-card gemini">
+                    <h4>Google Gemini</h4>
+                    <p class="badge badge-cyan">Default Provider</p>
+                    <p style="margin-top: 15px; color: #aaa;">Gemini 2.0 Flash with vision support. Fast responses, good for general analysis.</p>
+                    <p style="margin-top: 10px;"><strong>Vision:</strong> <span style="color: var(--synth-green);">&#10003; Supported</span></p>
+                </div>
+
+                <div class="provider-card openai">
+                    <h4>OpenAI GPT-4</h4>
+                    <p class="badge badge-green">Premium</p>
+                    <p style="margin-top: 15px; color: #aaa;">GPT-4 Turbo with vision. Excellent reasoning for complex analysis.</p>
+                    <p style="margin-top: 10px;"><strong>Vision:</strong> <span style="color: var(--synth-green);">&#10003; Supported</span></p>
+                </div>
+
+                <div class="provider-card claude">
+                    <h4>Anthropic Claude</h4>
+                    <p class="badge badge-yellow">Recommended</p>
+                    <p style="margin-top: 15px; color: #aaa;">Claude 3.5 Sonnet with vision. Excellent for detailed technical analysis.</p>
+                    <p style="margin-top: 10px;"><strong>Vision:</strong> <span style="color: var(--synth-green);">&#10003; Supported</span></p>
+                </div>
+
+                <div class="provider-card ollama">
+                    <h4>Ollama (Local)</h4>
+                    <p class="badge badge-purple">Privacy</p>
+                    <p style="margin-top: 15px; color: #aaa;">Run models locally. LLaVA for vision, Llama for text. No data leaves your machine.</p>
+                    <p style="margin-top: 10px;"><strong>Vision:</strong> <span style="color: var(--synth-yellow);">&#9679; LLaVA only</span></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- API Setup Section -->
+        <section id="api-setup" class="feature-section">
+            <h2><span class="icon">&#128272;</span> API Configuration</h2>
+            <p>Configure your API keys to enable AI features. Keys are stored locally and never transmitted to third parties.</p>
+
+            <h3>Setting Up API Keys</h3>
+            <ol style="margin-left: 25px; color: #cccccc;">
+                <li>Open any AI dialog from the Tools menu</li>
+                <li>Click the <strong>CONFIG</strong> button</li>
+                <li>Enter your API key for the desired provider</li>
+                <li>Select your preferred model</li>
+                <li>Click <strong>Save</strong></li>
+            </ol>
+
+            <h3>Getting API Keys</h3>
+            <table>
+                <tr>
+                    <th>Provider</th>
+                    <th>Get Key From</th>
+                    <th>Pricing</th>
+                </tr>
+                <tr>
+                    <td>Google Gemini</td>
+                    <td><a href="https://aistudio.google.com/app/apikey" target="_blank" style="color: var(--synth-cyan);">Google AI Studio</a></td>
+                    <td>Free tier available</td>
+                </tr>
+                <tr>
+                    <td>OpenAI</td>
+                    <td><a href="https://platform.openai.com/api-keys" target="_blank" style="color: var(--synth-cyan);">OpenAI Platform</a></td>
+                    <td>Pay-per-use</td>
+                </tr>
+                <tr>
+                    <td>Anthropic</td>
+                    <td><a href="https://console.anthropic.com/" target="_blank" style="color: var(--synth-cyan);">Anthropic Console</a></td>
+                    <td>Pay-per-use</td>
+                </tr>
+                <tr>
+                    <td>Ollama</td>
+                    <td><a href="https://ollama.ai/" target="_blank" style="color: var(--synth-cyan);">Ollama.ai</a></td>
+                    <td>Free (local)</td>
+                </tr>
+            </table>
+
+            <h3>Ollama Local Setup</h3>
+            <div class="code-box">
+                <span class="highlight"># Install Ollama</span><br>
+                Download from https://ollama.ai/<br><br>
+
+                <span class="highlight"># Pull models</span><br>
+                ollama pull llama3.1<br>
+                ollama pull llava  <span style="color: #666;"># For vision support</span><br><br>
+
+                <span class="highlight"># Ollama runs on</span><br>
+                http://localhost:11434
+            </div>
+
+            <div class="warning-box">
+                <h4>&#128274; Security Note</h4>
+                <p>API keys are stored in your local KiCad configuration. Never share your API keys or commit them to version control.</p>
+            </div>
+        </section>
+
+        <footer>
+            <p>KiCad AI Features Documentation | Custom Build with Synthwave Theme</p>
+            <p style="margin-top: 10px;">Built with &#10084; for hardware designers</p>
+        </footer>
+    </div>
+</body>
+</html>
