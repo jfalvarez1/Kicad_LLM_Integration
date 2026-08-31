@@ -78,12 +78,12 @@ std::vector<wxString> OLLAMA_PROVIDER::GetAvailableModels() const
     // Fallback list shown when the daemon is not reachable. Ordered by usefulness for
     // schematic work: vision-capable models can be shown the schematic image directly.
     return {
-        wxT( "qwen3-vl:32b" ),
-        wxT( "qwen3-vl:30b" ),
-        wxT( "qwen3-vl:8b" ),
+        wxT( "qwen3-vl:8b" ),       // ~6 GB  - default, fits beside a busy desktop
+        wxT( "qwen3-vl:32b" ),      // ~21 GB - best quality, needs the VRAM free
+        wxT( "qwen3-vl:30b" ),      // ~20 GB - MoE, faster than the 32b dense
+        wxT( "qwen3-vl:4b" ),       // ~3 GB  - tight VRAM budgets
         wxT( "qwen3-coder:30b" ),
         wxT( "gemma3:27b" ),
-        wxT( "qwen2.5:32b" ),
         wxT( "llava" )
     };
 }
@@ -91,8 +91,13 @@ std::vector<wxString> OLLAMA_PROVIDER::GetAvailableModels() const
 
 wxString OLLAMA_PROVIDER::GetDefaultModel() const
 {
-    // Vision + step-by-step STEM reasoning, and ~21 GB fits a 32 GB card entirely in VRAM.
-    return wxT( "qwen3-vl:32b" );
+    // Vision plus step-by-step STEM reasoning at ~6 GB, which still fits alongside a
+    // typical desktop's VRAM usage. Deliberately not the 32b: a normal session with
+    // browsers open can hold 15-18 GB of VRAM, and Ollama responds by silently splitting
+    // an oversized model across CPU and GPU rather than failing - measured here at
+    // 143 tok/s fully resident versus minutes per answer once split. Users with the
+    // headroom can select qwen3-vl:32b from the model list.
+    return wxT( "qwen3-vl:8b" );
 }
 
 
