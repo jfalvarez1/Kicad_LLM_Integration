@@ -96,6 +96,7 @@ eeschema-kicad10-running.png
 *-screenshot.png
 
 # LoRA training artifacts: large, machine-specific, and regenerable.
+# (screenshots under docs/images ARE tracked - they are window-only captures)
 tools/lora/dataset.jsonl
 tools/lora/.done_chunks
 tools/lora/out/
