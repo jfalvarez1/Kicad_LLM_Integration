@@ -37,6 +37,10 @@ split_pdfs/
 # Your personal source list: paths reveal your private library.
 # The committed template is tools/ee_kb/sources.example.json
 tools/ee_kb/sources.json
+
+# The support request names the exact SHAs of the objects we want purged.
+# Publishing it in this public repo would point people straight at them.
+docs/github-support-purge-request.md
 installer_output/
 installer_package/
 ai_binaries/
