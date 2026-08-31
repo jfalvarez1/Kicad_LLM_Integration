@@ -22,6 +22,7 @@
 
 #include <vector>
 
+#include <kicommon.h>
 #include <wx/colour.h>
 
 class wxAuiManager;
@@ -35,37 +36,41 @@ class wxWindow;
  * This lives in its own translation unit on purpose: keeping the palette and the
  * window-walking helpers out of KiCad's own sources means the fork only has to patch
  * a handful of call sites, so rebasing onto a new KiCad release stays cheap.
+ *
+ * The implementation is compiled into the kicommon shared library, so every declaration
+ * carries KICOMMON_API - callers live in libcommon (pg_cell_renderer) and in eeschema,
+ * and without the export they fail to link with undefined references.
  */
 namespace SYNTHWAVE
 {
 
-bool IsEnabled();
-void SetEnabled( bool aEnable );
+KICOMMON_API bool IsEnabled();
+KICOMMON_API void SetEnabled( bool aEnable );
 
-const wxColour& BgDark();
-const wxColour& BgPanel();
-const wxColour& Cyan();
-const wxColour& Pink();
-const wxColour& Purple();
-const wxColour& Yellow();
-const wxColour& CaptionBg();
-const wxColour& SelectBg();
+KICOMMON_API const wxColour& BgDark();
+KICOMMON_API const wxColour& BgPanel();
+KICOMMON_API const wxColour& Cyan();
+KICOMMON_API const wxColour& Pink();
+KICOMMON_API const wxColour& Purple();
+KICOMMON_API const wxColour& Yellow();
+KICOMMON_API const wxColour& CaptionBg();
+KICOMMON_API const wxColour& SelectBg();
 
 /**
  * Recursively apply the panel background and foreground to @p aWindow and every child.
  * Safely ignores a null window.
  */
-void ApplyToWindowTree( wxWindow* aWindow );
+KICOMMON_API void ApplyToWindowTree( wxWindow* aWindow );
 
 /**
  * Recolour a property grid's cells, captions, margins and selection.
  */
-void ApplyToPropertyGrid( wxPropertyGrid* aGrid );
+KICOMMON_API void ApplyToPropertyGrid( wxPropertyGrid* aGrid );
 
 /**
  * Recolour AUI pane captions, sashes, gripper and borders.
  */
-void ApplyToAuiManager( wxAuiManager& aAuiMgr );
+KICOMMON_API void ApplyToAuiManager( wxAuiManager& aAuiMgr );
 
 /**
  * Theme a whole editor frame in one call.
@@ -80,12 +85,12 @@ void ApplyToAuiManager( wxAuiManager& aAuiMgr );
  * @param aMessagePanel the bottom message panel, may be null
  * @param aPropertyGrid the properties panel's grid, may be null
  */
-void ApplyToFrame( wxWindow* aFrame,
-                   wxAuiManager& aAuiMgr,
-                   const std::vector<wxWindow*>& aPanels,
-                   const std::vector<wxWindow*>& aToolbars,
-                   wxWindow* aMessagePanel,
-                   wxPropertyGrid* aPropertyGrid );
+KICOMMON_API void ApplyToFrame( wxWindow* aFrame,
+                                wxAuiManager& aAuiMgr,
+                                const std::vector<wxWindow*>& aPanels,
+                                const std::vector<wxWindow*>& aToolbars,
+                                wxWindow* aMessagePanel,
+                                wxPropertyGrid* aPropertyGrid );
 
 } // namespace SYNTHWAVE
 

@@ -1,0 +1,12 @@
+diff --git a/eeschema/navlib/CMakeLists.txt b/eeschema/navlib/CMakeLists.txt
+index f788c473..1c807ab8 100644
+--- a/eeschema/navlib/CMakeLists.txt
++++ b/eeschema/navlib/CMakeLists.txt
+@@ -21,6 +21,7 @@ target_include_directories(eeschema_navlib PRIVATE
+ )
+ target_link_libraries(eeschema_navlib
+     kiplatform # Needs kiplatform to check versioning
++    kicommon   # SafeNavlibInit()/NavlibDriverCrashed() live in common/navlib_safe_init.cpp
+     $<TARGET_PROPERTY:3DxWare::Navlib,INTERFACE_LINK_LIBRARIES>
+     3DxWare::Navlib
+ )
