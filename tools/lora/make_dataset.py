@@ -35,7 +35,12 @@ DB = os.path.join(REPO, "tools", "ee_kb", "ee_kb.sqlite")
 OUT = os.path.join(HERE, "dataset.jsonl")
 DONE = os.path.join(HERE, ".done_chunks")
 
-GEN_MODEL = os.environ.get("LORA_GEN_MODEL", "qwen3-vl:8b")
+# Must be a NON-thinking model. qwen3-vl reasons instead of answering on this prompt and
+# returns an empty response even given 5000 output tokens (done_reason "length", zero
+# characters), so it produced nothing at all. qwen2.5:7b-instruct answers the same prompt
+# in about 6 s. Set LORA_GEN_MODEL to a larger non-thinking model for better data -
+# qwen2.5:32b if the VRAM is free.
+GEN_MODEL = os.environ.get("LORA_GEN_MODEL", "qwen2.5:7b-instruct")
 
 # The behaviour we are training in. Kept close to AI_CONTEXT::EngineeringPreamble so the
 # LoRA reinforces the same contract the app asks for at inference time.
@@ -49,7 +54,8 @@ SYSTEM = (
     "determined from what you were shown, say so plainly."
 )
 
-INSTRUCTION = """You are creating training data for an electronics assistant.
+INSTRUCTION = """/no_think
+You are creating training data for an electronics assistant.
 
 Below is a passage from an engineering reference. Write {n} question/answer pairs that
 teach ANSWERING METHOD, using only what this passage supports.
@@ -108,35 +114,54 @@ def pick_chunks(conn, done, limit, seed):
 
 
 def parse_pairs(raw):
-    """The generator is an 8B; it sometimes fences the JSON or trails prose."""
-    raw = raw.strip()
-    raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.M).strip()
+    """Extract Q/A pairs from a small model's idea of 'STRICT JSON only'.
 
-    start = raw.find("{")
-    if start == -1:
-        return []
-
-    depth = 0
-    for i in range(start, len(raw)):
-        if raw[i] == "{":
-            depth += 1
-        elif raw[i] == "}":
-            depth -= 1
-            if depth == 0:
-                raw = raw[start:i + 1]
-                break
-
-    try:
-        obj = json.loads(raw)
-    except ValueError:
-        return []
+    Handles the shapes actually observed: a code fence, trailing prose, and - the one
+    that silently cost pairs - several separate {"pairs":[...]} objects emitted one after
+    another instead of a single object containing them all. Every balanced top-level
+    object is scanned, not just the first.
+    """
+    raw = re.sub(r"```(?:json)?", "", raw or "").strip()
 
     out = []
-    for p in obj.get("pairs", []):
-        q = (p.get("q") or "").strip()
-        a = (p.get("a") or "").strip()
-        if len(q) > 15 and len(a) > 60:
-            out.append((q, a))
+    i = 0
+    while i < len(raw):
+        start = raw.find("{", i)
+        if start == -1:
+            break
+
+        depth = 0
+        end = -1
+        for j in range(start, len(raw)):
+            if raw[j] == "{":
+                depth += 1
+            elif raw[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = j
+                    break
+
+        if end == -1:                       # truncated tail; nothing more to salvage
+            break
+
+        try:
+            obj = json.loads(raw[start:end + 1])
+        except ValueError:
+            i = start + 1
+            continue
+
+        pairs = obj.get("pairs") if isinstance(obj, dict) else None
+        if isinstance(pairs, list):
+            for p in pairs:
+                if not isinstance(p, dict):
+                    continue
+                q = (p.get("q") or "").strip()
+                a = (p.get("a") or "").strip()
+                if len(q) > 15 and len(a) > 60:
+                    out.append((q, a))
+
+        i = end + 1
+
     return out
 
 
@@ -158,14 +183,22 @@ def generate(args):
             try:
                 res = ee_kb.ollama_post("/api/generate", {
                     "model": GEN_MODEL, "prompt": prompt, "stream": False,
-                    # keep_alive stops Ollama evicting the model between passes: a reload
-                    # costs ~13 s, which dwarfs the ~2 s of actual generation and was
-                    # making every short pass time out before producing anything.
-                    # num_predict bounds the answer; without it the model rambles for
-                    # minutes on a prompt that wants a few sentences.
+                    # Turning reasoning off is essential here, not a tuning knob. qwen3-vl
+                    # is a thinking model, and with reasoning on it spent the whole
+                    # num_predict budget thinking and returned an EMPTY response
+                    # (done_reason "length", 940 tokens evaluated, 0 characters out), so
+                    # every passage silently produced zero pairs.
+                    #
+                    # The "think" field below is ignored by Ollama 0.24 on /api/generate
+                    # (and on /api/chat it yields an empty response), so the actual switch
+                    # is the "/no_think" token at the head of INSTRUCTION, which Qwen3
+                    # honours. Both are sent so this keeps working on newer Ollama.
+                    "think": False,
+                    # keep_alive stops Ollama evicting the model between passes; a reload
+                    # costs ~13 s and dwarfs the generation itself.
                     "keep_alive": "30m",
                     "options": {"temperature": 0.7, "num_ctx": 8192,
-                                "num_predict": 220 * args.pairs + 200},
+                                "num_predict": 500 * args.pairs + 400},
                 })
             except BaseException as exc:  # noqa: BLE001
                 print("  ! %s: %r" % (title, exc))
@@ -185,8 +218,16 @@ def generate(args):
                 written += 1
 
             out.flush()
-            mark_done(cid)
-            print("  %-46s %d pair(s)" % (title[:46], len(pairs)), flush=True)
+
+            # Only retire a chunk that actually yielded something. Marking it done on an
+            # empty result burns the corpus: an earlier run consumed 115 passages and
+            # produced 3 examples, because each failure was recorded as if it had
+            # succeeded and could never be retried.
+            if pairs:
+                mark_done(cid)
+
+            print("  %-46s %d pair(s)%s" % (title[:46], len(pairs),
+                                            "" if pairs else "  (will retry)"), flush=True)
 
     print()
     print("wrote %d example(s) to %s" % (written, os.path.relpath(OUT, REPO)))

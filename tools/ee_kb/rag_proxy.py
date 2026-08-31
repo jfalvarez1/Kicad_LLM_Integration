@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sys
+import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,14 +39,19 @@ TOP_K = 5
 MIN_SCORE = 0.35          # below this the passage is noise; better to inject nothing
 MAX_CHARS = 1100          # per passage, keeps the injected block bounded
 
-_conn = None
+# One connection per thread. ThreadingHTTPServer handles each request on its own thread,
+# and a shared sqlite3 connection raises "SQLite objects created in a thread can only be
+# used in that same thread" - which build_reference_block caught, so every answer came
+# back ungrounded with no visible failure other than a log line.
+_local = threading.local()
 
 
 def db():
-    global _conn
-    if _conn is None:
-        _conn = ee_kb.connect(os.path.join(HERE, "ee_kb.sqlite"))
-    return _conn
+    conn = getattr(_local, "conn", None)
+    if conn is None:
+        conn = ee_kb.connect(os.path.join(HERE, "ee_kb.sqlite"))
+        _local.conn = conn
+    return conn
 
 
 def extract_question(prompt):
