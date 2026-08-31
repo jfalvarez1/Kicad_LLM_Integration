@@ -62,10 +62,22 @@ def main():
     # --- patches ---
     patches = sorted(p for p in os.listdir(PATCHES) if p.endswith(".patch"))
     failed = []
+    already = 0
+
     for name in patches:
         path = os.path.join(PATCHES, name)
+
+        # A patch that is already in the tree cannot be applied again. Reverse-checking
+        # first tells "already applied" apart from a genuine conflict, so re-running this
+        # on a patched tree is a no-op instead of a wall of false failures.
+        if git("apply", "--reverse", "--check", path).returncode == 0:
+            already += 1
+            print("  --    %s (already applied)" % name)
+            continue
+
         cmd = ["apply", "--check"] if args.check else ["apply"]
         res = git(*(cmd + [path]))
+
         if res.returncode == 0:
             print("  ok    %s" % name)
         else:
@@ -75,12 +87,15 @@ def main():
 
     print()
     if failed:
-        print("%d/%d patches failed to apply." % (len(failed), len(patches)))
-        print("Refresh them against the current KiCad: apply what still fits, fix the")
-        print("rest by hand in kicad-source/, then run tools/make_patches.py.")
+        print("%d of %d patches did not apply (%d were already in the tree)."
+              % (len(failed), len(patches), already))
+        print("Fix those files by hand in kicad-source/, then run tools/make_patches.py.")
+        print("To start clean instead: python tools/bootstrap.py --reset")
         return 1
 
-    print("all %d patches applied cleanly" % len(patches))
+    applied = len(patches) - already
+    print("%d patch(es) applied, %d already present - tree is up to date"
+          % (applied, already))
     return 0
 
 
