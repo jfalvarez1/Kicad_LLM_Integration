@@ -1,0 +1,13 @@
+diff --git a/common/CMakeLists.txt b/common/CMakeLists.txt
+index 64054c1e..aaf87f5c 100644
+--- a/common/CMakeLists.txt
++++ b/common/CMakeLists.txt
+@@ -226,6 +226,8 @@ set( KICOMMON_SRCS
+     widgets/progress_reporter_base.cpp
+     widgets/report_severity.cpp
+     widgets/std_bitmap_button.cpp
++    widgets/synthwave_checkbox.cpp
++    widgets/synthwave_theme.cpp
+     widgets/ui_common.cpp
+     widgets/up_down_tree.cpp
+     widgets/wx_grid.cpp

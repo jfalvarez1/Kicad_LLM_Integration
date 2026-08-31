@@ -1,0 +1,24 @@
+diff --git a/eeschema/widgets/panel_sch_selection_filter.cpp b/eeschema/widgets/panel_sch_selection_filter.cpp
+index 475ffbe3..cd8ba51b 100644
+--- a/eeschema/widgets/panel_sch_selection_filter.cpp
++++ b/eeschema/widgets/panel_sch_selection_filter.cpp
+@@ -23,6 +23,7 @@
+ #include <tool/tool_manager.h>
+ #include <tools/sch_selection_tool.h>
+ #include <widgets/panel_sch_selection_filter.h>
++#include <widgets/synthwave_theme.h>
+ #include <wx/settings.h>
+ #include <wx/dcbuffer.h>
+ 
+@@ -88,6 +89,11 @@ PANEL_SCH_SELECTION_FILTER::PANEL_SCH_SELECTION_FILTER( wxWindow* aParent ) :
+ 
+     m_frame->Bind( EDA_LANG_CHANGED, &PANEL_SCH_SELECTION_FILTER::OnLanguageChanged, this );
+ 
++    // Tint before m_defaultBg is captured below, so the flash animation restores to the
++    // themed background rather than the system one.
++    if( SYNTHWAVE::IsEnabled() )
++        SYNTHWAVE::ApplyToWindowTree( this );
++
+     m_flashSteps = 10;
+     m_defaultBg = GetBackgroundColour();
+     m_flashTimer.SetOwner( this );

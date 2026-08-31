@@ -1,129 +1,173 @@
-# KiCad 9.0 Gemini AI Integration - Project Context
+# KiCad LLM Integration — Project Context
 
-**Last Updated:** 2025-12-14 (Session 6: Git Submodule & Stability)
-**Repository:** [jfalvarez1/kicad_LLM_fork](https://github.com/jfalvarez1/kicad_LLM_fork)
-**Status:** Alpha / v1.0.1 (Portable Release Candidate)
-
-## 1. Project Overview
-
-This project integrates **Google Gemini LLM** (and other providers like OpenAI, Claude, Ollama) directly into a custom fork of **KiCad 9.0 Eeschema** (Schematic Editor).
-
-Unlike Python plugins for Pcbnew, this is a **native C++ integration** built into the core `eeschema.exe` binary. It features a custom "Synthwave" UI theme for AI dialogs and provides real-time circuit analysis, documentation generation, and BOM optimization.
-
-### Key Features
-*   **Ask Assistant:** Chat with context-aware AI about your schematic.
-*   **BOM Optimizer:** AI-driven analysis for component consolidation, cost reduction, and availability.
-*   **Design Review:** Automated checklist for common circuit errors (unconnected pins, power rail mismatches, etc.).
-*   **Doc Generator:** Auto-generates technical documentation and functional block diagrams.
-*   **Power Analysis:** Estimates power consumption per rail.
-*   **Synthwave UI:** Custom dark/neon theme for all AI dialogs with flicker-free rendering.
+**Last updated:** 2026-08-31 (Session 7: KiCad 10 rebase, patch-set architecture, Claude + local models)
+**Repository:** [jfalvarez1/Kicad_LLM_Integration](https://github.com/jfalvarez1/Kicad_LLM_Integration)
+**Targets:** KiCad **10.0.6** (was 9.0)
+**Status:** Rebased onto KiCad 10; not yet compiled (no toolchain installed on the dev box — see §6)
 
 ---
 
-## 2. Architecture & File Structure
+## 1. What this is
 
-The project uses a **Git Submodule + Overlay** pattern to keep the repository clean and manageable.
+A native C++ fork of KiCad's schematic editor (Eeschema) with an LLM assistant built into
+the binary — not a Python plugin. Five AI dialogs plus a "synthwave" neon theme.
 
-### Directory Structure
+| Feature | Menu entry |
+| --- | --- |
+| Context-aware chat about the schematic | Tools ▸ AI Assistant… |
+| Documentation / block-diagram generation | Tools ▸ AI Documentation Generator… |
+| BOM consolidation, cost and availability | Tools ▸ AI BOM Optimizer… |
+| Power rail and thermal estimates | Tools ▸ AI Power Analysis… |
+| Automated design-review checklist | Tools ▸ AI Design Review… |
+
+Providers: **Claude** (Anthropic), Gemini, OpenAI, and **Ollama** for fully offline use.
+
+---
+
+## 2. Architecture — patch set, not overlay
+
+The old `src_overlay/` held whole-file copies of KiCad 9 sources. Restoring them over a
+newer KiCad silently reverted upstream work — measured at **+2,917 / −1,126 lines** of
+KiCad 9→10 changes that a blind copy would have destroyed. The actual fork is far smaller,
+so it is now stored as additive files plus a patch series:
+
 ```
-root/
-├── kicad-source/          # [Submodule] Official KiCad 9.0 source code (GitLab)
-├── src_overlay/           # [Source of Truth] Custom C++ files and modified headers
-├── kicad-custom/          # [Build Output] Where the compiled binaries are installed
-├── installer_package/     # [Release] Portable distribution folder (bin/lib/share)
-├── build-scripts/         # Legacy build helper scripts
-├── restore_changes.py     # Script to copy src_overlay -> kicad-source
-├── backup_changes.py      # Script to copy kicad-source -> src_overlay
-├── build_eeschema.bat     # Primary build script for incremental changes
-└── copy_eeschema.bat      # Helper to update binaries in kicad-custom/bin
+integration/
+  KICAD_VERSION      the KiCad tag this fork targets (currently 10.0.6)
+  files/             31 additive sources that do not exist upstream — copied verbatim
+  patches/           11 patches, +232/−6 lines total — everything we change in KiCad itself
+    BASE             the KiCad commit the patches were generated against
+tools/
+  bootstrap.py       clone KiCad at KICAD_VERSION, then apply the integration
+  apply_integration.py   files/ + patches/ -> kicad-source/   (--check for a dry run)
+  make_patches.py    the reverse: capture kicad-source/ edits back into integration/
+  verify_integration.py  static consistency checks (see §5)
+kicad-source/        NOT in git — a build input, cloned by bootstrap.py
+legacy/              one-shot patch scripts from the KiCad 9 era, kept for reference only
 ```
+
+**The entire fork is 232 added lines across 11 KiCad files.** Everything else is additive.
 
 ### Workflow
-1.  **Code:** You modify files in `kicad-source/`.
-2.  **Build:** Run `build_eeschema.bat` to compile and install to `kicad-custom/`.
-3.  **Persist:** Run `python backup_changes.py` to save your changes to `src_overlay/`.
-4.  **Commit:** Commit `src_overlay/` and the `kicad-source` submodule pointer.
 
-**Why?** This avoids forking the entire massive KiCad repo and makes it easy to rebase on newer KiCad versions.
+```powershell
+python tools\bootstrap.py            # first time: clone KiCad 10.0.6 + apply
+# ... edit inside kicad-source/ ...
+python tools\make_patches.py         # capture your edits back into integration/
+python tools\verify_integration.py   # sanity check
+git add integration && git commit
+```
 
----
+`bootstrap.py --reset` discards local KiCad edits and re-applies from scratch.
 
-## 3. Implementation Details
+### Rebasing onto a newer KiCad
 
-### AI Provider System (`eeschema/ai/`)
-*   **`AI_PROVIDER_MANAGER`:** Central singleton managing the active provider.
-*   **`AI_PROVIDER` Interface:** Abstract base class for all LLMs.
-*   **Implementations:** `AI_PROVIDER_GEMINI`, `_OPENAI`, `_CLAUDE`, `_OLLAMA`.
-*   **Config Persistence:** Settings (API keys, models, timeouts) are saved in `ai_providers.ini` via `PANEL_AI_PROVIDER`.
-
-### UI Integration (`eeschema/dialogs/`)
-*   **`SCH_EDIT_FRAME`:** Modified to include "AI Assistant" menu and toolbar actions.
-*   **Dialogs:** `DIALOG_ASK_GEMINI`, `DIALOG_BOM_OPTIMIZER`, `DIALOG_DOC_GENERATOR`, etc.
-*   **`SYNTHWAVE_CHECKBOX`:** Custom widget for the neon UI theme.
-*   **Threading:** AI requests run in `std::thread` to keep the UI responsive.
-*   **Safety:** `RequestGuard` prevents "double-click" API spam.
+1. Bump `integration/KICAD_VERSION`, delete `kicad-source/`, run `tools\bootstrap.py`.
+2. Whatever fails to apply is reported per patch; fix those files by hand in
+   `kicad-source/`, then `make_patches.py` to re-capture.
 
 ---
 
-## 4. Current Status (Session 6 Achievements)
+## 3. What the patches touch
 
-### Git & Stability
-*   **Fixed `nul` issue:** Resolved Windows device name conflict preventing git operations.
-*   **Submodule Setup:** Converted `kicad-source` to a proper Git submodule pointing to `https://gitlab.com/kicad/code/kicad.git`.
-*   **CLI Crash Fix:** Diagnosed `node-pty` issue with Node v24 (CLI side).
-*   **Backup/Restore:** Created robust python scripts to manage the overlay workflow.
+| File | Lines | Purpose |
+| --- | --- | --- |
+| `eeschema/tools/sch_actions.{h,cpp}` | +45 | five `TOOL_ACTION`s |
+| `eeschema/tools/sch_editor_control.{h,cpp}` | +63 | dialog handlers + `Go()` registration |
+| `eeschema/menubar.cpp` | +8 | Tools-menu entries |
+| `eeschema/CMakeLists.txt` | +19 | compile `ai/` and the AI dialogs |
+| `common/CMakeLists.txt` | +2 | compile the synthwave widgets |
+| `common/properties/pg_cell_renderer.{h,cpp}` | +77 | dark property-grid cells on Windows |
+| `eeschema/sch_edit_frame.cpp` | +12 | one call into the theme module, plus the title |
+| `eeschema/widgets/panel_sch_selection_filter.cpp` | +6 | tint the filter panel |
 
-### Codebase
-*   **Release v1.0.1:** Binaries are stable.
-*   **Async/Cancel:** All dialogs support asynchronous cancellation.
-*   **Rate Limiting:** Gemini provider respects 15 RPM limit with exponential backoff.
+> **The CMake wiring was missing entirely from the old `src_overlay/`.** `backup_changes.py`
+> listed both CMakeLists files but neither was ever copied, so a fresh clone could not build:
+> none of the AI sources were registered. That is fixed and now covered by
+> `verify_integration.py`.
 
----
+### KiCad 9 → 10 API drift that had to be handled
 
-## 5. How to Resume Development
+| KiCad 9 | KiCad 10 |
+| --- | --- |
+| `m_mainToolBar` | `m_tbTopMain` |
+| `m_optionsToolBar` | `m_tbLeft` |
+| `m_drawToolBar` | `m_tbRight` |
+| — | `m_tbTopAux` (new) |
+| `m_selectionFilterPanel` on `SCH_EDIT_FRAME` | moved to `SCH_BASE_FRAME` |
+| `GetValue( bool, path, bool )` | gained a 4th `aVariantName` arg (defaulted — calls still compile) |
+| `PG_CELL_RENDERER::Render` colour-swatch block | restructured under `if( !color.m_text )` |
 
-### Prerequisites
-*   Windows 10/11
-*   MSYS2 (UCRT64 environment) installed at `C:\msys64` (or configured in `build_eeschema.bat`).
-*   Python 3.10+ (for helper scripts).
-
-### Steps
-1.  **Restore Source:** If `kicad-source` is empty or fresh:
-    ```powershell
-    git submodule update --init --recursive
-    python restore_changes.py
-    ```
-2.  **Build:**
-    ```powershell
-    .\build_eeschema.bat
-    ```
-    *This script sets up the MSYS2 environment, runs `ninja` in `kicad-source/build/release`, and installs to `kicad-custom`.*
-3.  **Run:**
-    ```powershell
-    kicad-custom\bin\eeschema.exe
-    ```
-4.  **Save Changes:**
-    If you edit any C++ files, run:
-    ```powershell
-    python backup_changes.py
-    git add src_overlay
-    git commit -m "Update AI features..."
-    ```
+The ~107-line inline synthwave block that used to live in `sch_edit_frame.cpp` was
+extracted into `common/widgets/synthwave_theme.cpp`, reducing that file's patch to a
+single call. `PG_CELL_RENDERER`'s palette accessors are now thin forwarders to
+`SYNTHWAVE::` so existing call sites keep working.
 
 ---
 
-## 6. Known Issues & Pending Tasks
+## 4. AI providers
 
-1.  **Zip Creation Timeout:** The automated zip creation script timed out previously. Needs optimization or manual zipping of `installer_package`.
-2.  **Git Description Warning:** Build log shows `git describe` warning. Cosmetic only.
-3.  **Documentation:** `docs/index.html` exists but needs content expansion for end-users.
-4.  **Testing:** Portable release needs validation on a clean machine (VM or Sandbox).
+`eeschema/ai/` — `AI_PROVIDER` interface, `AI_PROVIDER_MANAGER` singleton, four backends.
+Settings persist to `ai_providers.ini` in the user config dir.
+
+### Claude (`ai_provider_claude.cpp`)
+
+- Models: `claude-opus-5` (default), `claude-sonnet-5`, `claude-opus-4-8`,
+  `claude-haiku-4-5`, `claude-fable-5`.
+- Sends `thinking: {type: "adaptive"}` and `output_config: {effort: "high"}` for
+  current-generation models.
+- **Never sends `temperature` or `budget_tokens`** — both were removed and now return
+  HTTP 400 on these models. `m_config.temperature` is retained only for the settings UI.
+- Handles `stop_reason: "refusal"` (arrives as HTTP 200) and `max_tokens` truncation.
+- API key falls back to the `ANTHROPIC_API_KEY` environment variable.
+- `AI_PROVIDER_MANAGER::LoadSettings` rewrites retired model IDs (e.g. the old
+  `claude-sonnet-4-20250514` this fork used to ship) to the current default, so an
+  existing `ai_providers.ini` does not 404 every request.
+
+### Ollama — offline (`ai_provider_ollama.cpp`)
+
+- Default model `qwen3-vl:32b`: vision + step-by-step STEM reasoning, ~21 GB, fits a
+  32 GB card entirely in VRAM. Verified running under Ollama 0.24.0.
+- Installed models are read live from `/api/tags`; the hardcoded list is only a fallback
+  for when the daemon is down.
+- Vision detection now recognises `-vl`, `gemma3` and `minicpm-v` alongside llava.
 
 ---
 
-## 7. Helpful Commands
+## 5. Verification
 
-*   **Rebuild & Launch:** `build_eeschema.bat` (automatically copies and updates).
-*   **Just Copy:** `copy_eeschema.bat` (if you manually built in IDE).
-*   **Backup Code:** `python backup_changes.py`
-*   **Restore Code:** `python restore_changes.py`
+`tools/verify_integration.py` runs without a compiler and checks:
+
+1. every `.cpp` named in a CMakeLists exists on disk;
+2. every additive `.cpp` we ship is compiled by some CMakeLists;
+3. each `SCH_ACTIONS` member is declared, defined, and reachable from a menu;
+4. each `SCH_EDITOR_CONTROL` handler is declared, defined and registered via `Go()`;
+5. every `SYNTHWAVE::` symbol used is declared and defined;
+6. each `DIALOG_*` used has its header included at the call site.
+
+Currently reports **no problems**.
+
+---
+
+## 6. Known gaps / next steps
+
+1. **Not yet compiled.** The dev box has Visual Studio 2022, CMake and Ninja, but MSYS2 is
+   a bare install (zero packages in `ucrt64`), so there is no wxWidgets/OCC/ngspice yet.
+   A full KiCad build needs that dependency set installed first. The patches apply cleanly
+   and pass static verification; actual compilation is unproven.
+2. The five dialogs (~300 KB of C++) were written against KiCad 9. The symbol/context APIs
+   they use were checked against KiCad 10 and survive, but only a real build will confirm
+   the rest.
+3. `DIALOG_ASK_GEMINI` still carries its Gemini-era class and file name even though it is
+   provider-neutral. The user-facing action was renamed to `aiAssistant`; the class rename
+   is deferred to avoid churn in a 45 KB file.
+4. EE domain knowledge (local RAG over datasheets / textbooks, plus an optional LoRA for
+   style) is planned but not started — see the separate plan.
+
+---
+
+## 7. Dev machine
+
+RTX 5090 (32 GB VRAM), Ryzen 9800X3D (8c/16t), **31 GB system RAM**, Windows 11.
+KiCad 10.0 and 9.0 both installed. The 31 GB of system RAM is the binding constraint:
+keep local models fully in VRAM and cap build parallelism around `-j6`.

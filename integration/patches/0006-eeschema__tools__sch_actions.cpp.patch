@@ -1,0 +1,49 @@
+diff --git a/eeschema/tools/sch_actions.cpp b/eeschema/tools/sch_actions.cpp
+index de0f1a18..c129d106 100644
+--- a/eeschema/tools/sch_actions.cpp
++++ b/eeschema/tools/sch_actions.cpp
+@@ -79,6 +79,44 @@ TOOL_ACTION SCH_ACTIONS::showSimulator( TOOL_ACTION_ARGS()
+         .Icon( BITMAPS::simulator ) );
+ 
+ 
++// LLM AI assistant
++//
++TOOL_ACTION SCH_ACTIONS::aiAssistant( TOOL_ACTION_ARGS()
++        .Name( "eeschema.EditorControl.aiAssistant" )
++        .Scope( AS_GLOBAL )
++        .FriendlyName( _( "AI Assistant..." ) )
++        .Tooltip( _( "Ask an AI about the schematic (Claude, Gemini, OpenAI, or a local model)" ) )
++        .Icon( BITMAPS::info ) );
++
++TOOL_ACTION SCH_ACTIONS::generateDocumentation( TOOL_ACTION_ARGS()
++        .Name( "eeschema.EditorControl.generateDocumentation" )
++        .Scope( AS_GLOBAL )
++        .FriendlyName( _( "AI Documentation Generator..." ) )
++        .Tooltip( _( "Generate technical documentation from the schematic using AI" ) )
++        .Icon( BITMAPS::annotate ) );
++
++TOOL_ACTION SCH_ACTIONS::bomOptimizer( TOOL_ACTION_ARGS()
++        .Name( "eeschema.EditorControl.bomOptimizer" )
++        .Scope( AS_GLOBAL )
++        .FriendlyName( _( "AI BOM Optimizer..." ) )
++        .Tooltip( _( "Analyze and optimize the bill of materials using AI" ) )
++        .Icon( BITMAPS::spreadsheet ) );
++
++TOOL_ACTION SCH_ACTIONS::powerAnalysis( TOOL_ACTION_ARGS()
++        .Name( "eeschema.EditorControl.powerAnalysis" )
++        .Scope( AS_GLOBAL )
++        .FriendlyName( _( "AI Power Analysis..." ) )
++        .Tooltip( _( "Analyze power distribution and consumption using AI" ) )
++        .Icon( BITMAPS::sim_probe ) );
++
++TOOL_ACTION SCH_ACTIONS::designReview( TOOL_ACTION_ARGS()
++        .Name( "eeschema.EditorControl.designReview" )
++        .Scope( AS_GLOBAL )
++        .FriendlyName( _( "AI Design Review..." ) )
++        .Tooltip( _( "Generate a design review checklist using AI" ) )
++        .Icon( BITMAPS::erc ) );
++
++
+ // SCH_POINT_EDITOR
+ //
+ TOOL_ACTION SCH_ACTIONS::pointEditorAddCorner( TOOL_ACTION_ARGS()

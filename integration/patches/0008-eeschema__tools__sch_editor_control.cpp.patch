@@ -1,0 +1,81 @@
+diff --git a/eeschema/tools/sch_editor_control.cpp b/eeschema/tools/sch_editor_control.cpp
+index 3946b9ef..97fe8b1e 100644
+--- a/eeschema/tools/sch_editor_control.cpp
++++ b/eeschema/tools/sch_editor_control.cpp
+@@ -40,6 +40,11 @@
+ #include <dialogs/dialog_update_from_pcb.h>
+ #include <dialogs/hotkey_cycle_popup.h>
+ #include <dialogs/dialog_increment_annotations_base.h>
++#include <dialogs/dialog_ask_gemini.h>
++#include <dialogs/dialog_doc_generator.h>
++#include <dialogs/dialog_bom_optimizer.h>
++#include <dialogs/dialog_power_analysis.h>
++#include <dialogs/dialog_design_review.h>
+ #include <project_rescue.h>
+ #include <erc/erc.h>
+ #include <invoke_sch_dialog.h>
+@@ -3113,6 +3118,51 @@ int SCH_EDITOR_CONTROL::DrawSheetOnClipboard( const TOOL_EVENT& aEvent )
+ }
+ 
+ 
++int SCH_EDITOR_CONTROL::AiAssistant( const TOOL_EVENT& aEvent )
++{
++    DIALOG_ASK_GEMINI dlg( getEditFrame<SCH_EDIT_FRAME>() );
++    dlg.ShowModal();
++
++    return 0;
++}
++
++
++int SCH_EDITOR_CONTROL::GenerateDocumentation( const TOOL_EVENT& aEvent )
++{
++    DIALOG_DOC_GENERATOR dlg( getEditFrame<SCH_EDIT_FRAME>() );
++    dlg.ShowModal();
++
++    return 0;
++}
++
++
++int SCH_EDITOR_CONTROL::BomOptimizer( const TOOL_EVENT& aEvent )
++{
++    DIALOG_BOM_OPTIMIZER dlg( getEditFrame<SCH_EDIT_FRAME>() );
++    dlg.ShowModal();
++
++    return 0;
++}
++
++
++int SCH_EDITOR_CONTROL::PowerAnalysis( const TOOL_EVENT& aEvent )
++{
++    DIALOG_POWER_ANALYSIS dlg( getEditFrame<SCH_EDIT_FRAME>() );
++    dlg.ShowModal();
++
++    return 0;
++}
++
++
++int SCH_EDITOR_CONTROL::DesignReview( const TOOL_EVENT& aEvent )
++{
++    DIALOG_DESIGN_REVIEW dlg( getEditFrame<SCH_EDIT_FRAME>() );
++    dlg.ShowModal();
++
++    return 0;
++}
++
++
+ int SCH_EDITOR_CONTROL::ShowSearch( const TOOL_EVENT& aEvent )
+ {
+     getEditFrame<SCH_EDIT_FRAME>()->ToggleSearch();
+@@ -3575,6 +3625,12 @@ void SCH_EDITOR_CONTROL::setTransitions()
+     Go( &SCH_EDITOR_CONTROL::GenerateBOMLegacy,       SCH_ACTIONS::generateBOMLegacy.MakeEvent() );
+     Go( &SCH_EDITOR_CONTROL::DrawSheetOnClipboard,    SCH_ACTIONS::drawSheetOnClipboard.MakeEvent() );
+ 
++    Go( &SCH_EDITOR_CONTROL::AiAssistant,             SCH_ACTIONS::aiAssistant.MakeEvent() );
++    Go( &SCH_EDITOR_CONTROL::GenerateDocumentation,   SCH_ACTIONS::generateDocumentation.MakeEvent() );
++    Go( &SCH_EDITOR_CONTROL::BomOptimizer,            SCH_ACTIONS::bomOptimizer.MakeEvent() );
++    Go( &SCH_EDITOR_CONTROL::PowerAnalysis,           SCH_ACTIONS::powerAnalysis.MakeEvent() );
++    Go( &SCH_EDITOR_CONTROL::DesignReview,            SCH_ACTIONS::designReview.MakeEvent() );
++
+     Go( &SCH_EDITOR_CONTROL::ShowSearch,              SCH_ACTIONS::showSearch.MakeEvent() );
+     Go( &SCH_EDITOR_CONTROL::ShowHierarchy,           SCH_ACTIONS::showHierarchy.MakeEvent() );
+     Go( &SCH_EDITOR_CONTROL::ShowNetNavigator,        SCH_ACTIONS::showNetNavigator.MakeEvent() );

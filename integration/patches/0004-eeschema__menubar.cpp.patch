@@ -1,0 +1,27 @@
+diff --git a/eeschema/menubar.cpp b/eeschema/menubar.cpp
+index a6f206e9..b6c1a3fb 100644
+--- a/eeschema/menubar.cpp
++++ b/eeschema/menubar.cpp
+@@ -126,7 +126,7 @@ void SCH_EDIT_FRAME::doReCreateMenuBar()
+     fileMenu->Add( ACTIONS::plot );
+ 
+     fileMenu->AppendSeparator();
+-    fileMenu->AddQuitOrClose( &Kiface(), _( "Schematic Editor" ) );
++    fileMenu->AddQuitOrClose( &Kiface(), _( "Schematic Editor LLM" ) );
+ 
+ 
+     //-- Edit menu -----------------------------------------------------------
+@@ -335,6 +335,13 @@ void SCH_EDIT_FRAME::doReCreateMenuBar()
+     toolsMenu->Add( ACTIONS::pluginsReload );
+ #endif
+ 
++    toolsMenu->AppendSeparator();
++    toolsMenu->Add( SCH_ACTIONS::aiAssistant );
++    toolsMenu->Add( SCH_ACTIONS::generateDocumentation );
++    toolsMenu->Add( SCH_ACTIONS::bomOptimizer );
++    toolsMenu->Add( SCH_ACTIONS::powerAnalysis );
++    toolsMenu->Add( SCH_ACTIONS::designReview );
++
+     //-- Preferences menu -----------------------------------------------
+     //
+     ACTION_MENU* prefsMenu = new ACTION_MENU( false, selTool );

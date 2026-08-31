@@ -1,0 +1,46 @@
+diff --git a/eeschema/sch_edit_frame.cpp b/eeschema/sch_edit_frame.cpp
+index 2309506a..86ff145d 100644
+--- a/eeschema/sch_edit_frame.cpp
++++ b/eeschema/sch_edit_frame.cpp
+@@ -106,6 +106,7 @@
+ #include <widgets/hierarchy_pane.h>
+ #include <widgets/bitmap_button.h>
+ #include <widgets/sch_properties_panel.h>
++#include <widgets/synthwave_theme.h>
+ #include <widgets/sch_search_pane.h>
+ #include <wildcards_and_files_ext.h>
+ #include <wx/cmdline.h>
+@@ -182,7 +183,7 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
+     m_showBorderAndTitleBlock = true;   // true to show sheet references
+     m_supportsAutoSave = true;
+     m_syncingPcbToSchSelection = false;
+-    m_aboutTitle = _HKI( "KiCad Schematic Editor" );
++    m_aboutTitle = _HKI( "KiCad Schematic Editor LLM" );
+     m_show_search = false;
+     // Ensure timer has an owner before binding so it generates events.
+     m_crossProbeFlashTimer.SetOwner( this );
+@@ -302,6 +303,15 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
+     RestoreAuiLayout();
+     FinishAUIInitialization();
+ 
++    // Synthwave chrome for the LLM fork. All of the real work lives in
++    // common/widgets/synthwave_theme.cpp so this stays a one-line rebase target.
++    SYNTHWAVE::ApplyToFrame( this, m_auimgr,
++                             { m_hierarchy, m_searchPane, m_propertiesPanel,
++                               m_selectionFilterPanel, m_designBlocksPane },
++                             { m_tbTopMain, m_tbTopAux, m_tbLeft, m_tbRight },
++                             m_messagePanel,
++                             m_propertiesPanel ? m_propertiesPanel->GetPropertyGrid() : nullptr );
++
+     wxAuiPaneInfo& hierarchy_pane = m_auimgr.GetPane( SchematicHierarchyPaneName() );
+     wxAuiPaneInfo& netNavigatorPane = m_auimgr.GetPane( NetNavigatorPaneName() );
+     wxAuiPaneInfo& propertiesPane = m_auimgr.GetPane( PropertiesPaneName() );
+@@ -1857,7 +1867,7 @@ void SCH_EDIT_FRAME::updateTitle()
+         title = _( "[no schematic loaded]" );
+     }
+ 
+-    title += wxT( " \u2014 " ) + _( "Schematic Editor" );
++    title += wxT( " \u2014 " ) + _( "Schematic Editor LLM" );
+ 
+     SetTitle( title );
+ }

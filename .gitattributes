@@ -1,0 +1,7 @@
+# Patches are byte-exact inputs to `git apply`. Letting Git rewrite their line endings
+# on checkout makes every hunk fail to apply on a fresh clone, so never convert them.
+integration/patches/*.patch  -text
+integration/patches/BASE     -text
+
+# Keep the tooling LF so it behaves the same under MSYS2 bash and Windows Python.
+tools/*.py                   text eol=lf

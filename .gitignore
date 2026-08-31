@@ -1,4 +1,7 @@
 # KiCad Source & Build Artifacts
+# kicad-source/ is a build input, not part of this repo: `python tools/bootstrap.py`
+# clones the tag in integration/KICAD_VERSION and applies integration/ onto it.
+kicad-source/
 kicad-custom/
 build/
 installer_output/

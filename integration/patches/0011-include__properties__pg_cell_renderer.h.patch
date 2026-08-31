@@ -1,0 +1,43 @@
+diff --git a/include/properties/pg_cell_renderer.h b/include/properties/pg_cell_renderer.h
+index 861031e8..0f4a29ce 100644
+--- a/include/properties/pg_cell_renderer.h
++++ b/include/properties/pg_cell_renderer.h
+@@ -17,11 +17,19 @@
+  * with this program.  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++#include <wx/colour.h>
+ #include <wx/propgrid/property.h>
+ 
++#include <widgets/synthwave_theme.h>
++
+ 
+ /**
+- * Enhanced renderer to work around some limitations in wxWidgets 3.0 capabilities
++ * Enhanced renderer to work around some limitations in wxWidgets 3.0 capabilities.
++ *
++ * The LLM fork additionally draws cell backgrounds itself when the synthwave theme is
++ * on, because the native Windows property grid ignores the colours set on the control.
++ * The palette itself lives in SYNTHWAVE; these accessors are thin forwarders kept for
++ * the call sites that already use them.
+  */
+ class PG_CELL_RENDERER : public wxPGDefaultRenderer
+ {
+@@ -31,4 +39,16 @@ public:
+ 
+     bool Render( wxDC &aDC, const wxRect &aRect, const wxPropertyGrid *aGrid,
+                  wxPGProperty *aProperty, int aColumn, int aItem, int aFlags ) const override;
++
++    static void EnableSynthwaveTheme( bool aEnable ) { SYNTHWAVE::SetEnabled( aEnable ); }
++    static bool IsSynthwaveEnabled()                 { return SYNTHWAVE::IsEnabled(); }
++
++    static const wxColour& GetSynthBgDark()    { return SYNTHWAVE::BgDark(); }
++    static const wxColour& GetSynthBgPanel()   { return SYNTHWAVE::BgPanel(); }
++    static const wxColour& GetSynthCyan()      { return SYNTHWAVE::Cyan(); }
++    static const wxColour& GetSynthPink()      { return SYNTHWAVE::Pink(); }
++    static const wxColour& GetSynthPurple()    { return SYNTHWAVE::Purple(); }
++    static const wxColour& GetSynthYellow()    { return SYNTHWAVE::Yellow(); }
++    static const wxColour& GetSynthCaptionBg() { return SYNTHWAVE::CaptionBg(); }
++    static const wxColour& GetSynthSelectBg()  { return SYNTHWAVE::SelectBg(); }
+ };
+\ No newline at end of file

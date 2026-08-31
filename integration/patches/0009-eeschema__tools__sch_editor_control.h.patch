@@ -1,0 +1,18 @@
+diff --git a/eeschema/tools/sch_editor_control.h b/eeschema/tools/sch_editor_control.h
+index 9e072f10..0d5bee69 100644
+--- a/eeschema/tools/sch_editor_control.h
++++ b/eeschema/tools/sch_editor_control.h
+@@ -148,6 +148,13 @@ public:
+     int GenerateBOMLegacy( const TOOL_EVENT& aEvent );
+     int DrawSheetOnClipboard( const TOOL_EVENT& aEvent );
+ 
++    /// LLM AI assistant
++    int AiAssistant( const TOOL_EVENT& aEvent );
++    int GenerateDocumentation( const TOOL_EVENT& aEvent );
++    int BomOptimizer( const TOOL_EVENT& aEvent );
++    int PowerAnalysis( const TOOL_EVENT& aEvent );
++    int DesignReview( const TOOL_EVENT& aEvent );
++
+     int ShowSearch( const TOOL_EVENT& aEvent );
+     int ShowHierarchy( const TOOL_EVENT& aEvent );
+     int ShowNetNavigator( const TOOL_EVENT& aEvent );

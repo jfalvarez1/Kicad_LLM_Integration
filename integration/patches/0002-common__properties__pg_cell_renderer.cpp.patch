@@ -1,0 +1,90 @@
+diff --git a/common/properties/pg_cell_renderer.cpp b/common/properties/pg_cell_renderer.cpp
+index e12432b0..b4980462 100644
+--- a/common/properties/pg_cell_renderer.cpp
++++ b/common/properties/pg_cell_renderer.cpp
+@@ -33,6 +33,36 @@ bool PG_CELL_RENDERER::Render( wxDC &aDC, const wxRect &aRect, const wxPropertyG
+                                wxPGProperty *aProperty, int aColumn, int aItem, int aFlags ) const
+ {
+     wxPGCell cell = aGrid->GetUnspecifiedValueAppearance();
++    const bool synthwave = SYNTHWAVE::IsEnabled();
++
++    // The native Windows property grid ignores the colours set on the control, so when the
++    // synthwave theme is on we paint the cell background ourselves before anything else.
++    if( synthwave )
++    {
++        wxColour bgColour;
++        wxColour textColour;
++
++        if( aProperty->IsCategory() )
++        {
++            bgColour   = SYNTHWAVE::CaptionBg();
++            textColour = SYNTHWAVE::Pink();
++        }
++        else if( aFlags & Selected )
++        {
++            bgColour   = SYNTHWAVE::SelectBg();
++            textColour = SYNTHWAVE::Yellow();
++        }
++        else
++        {
++            bgColour   = SYNTHWAVE::BgPanel();
++            textColour = SYNTHWAVE::Cyan();
++        }
++
++        aDC.SetPen( wxPen( SYNTHWAVE::Purple(), 1 ) );
++        aDC.SetBrush( wxBrush( bgColour ) );
++        aDC.DrawRectangle( aRect );
++        aDC.SetTextForeground( textColour );
++    }
+ 
+     if( aColumn > 0 )
+     {
+@@ -48,15 +78,30 @@ bool PG_CELL_RENDERER::Render( wxDC &aDC, const wxRect &aRect, const wxPropertyG
+                 int offset = ( aRect.GetHeight() - swatchSize.GetHeight() ) / 2;
+                 wxRect swatch( aRect.GetPosition() + wxPoint( offset, offset ), swatchSize );
+ 
+-                aDC.Clear();    // Ensure the "old" background is erased.
++                if( !synthwave )
++                    aDC.Clear();    // Ensure the "old" background is erased.
++
+                 COLOR_SWATCH::RenderToDC( &aDC, color, colorProp->GetBackgroundColor(), swatch,
+                                           aGrid->ConvertDialogToPixels( CHECKERBOARD_SIZE_DU ),
+-                                          aGrid->GetBackgroundColour() );
++                                          synthwave ? SYNTHWAVE::BgPanel()
++                                                    : aGrid->GetBackgroundColour() );
+ 
+                 return true;
+             }
+         }
+ 
++        // Draw the value column ourselves so the text keeps the synthwave foreground the
++        // default renderer would overwrite.
++        if( synthwave )
++        {
++            wxString value;
++            aProperty->GetDisplayInfo( aColumn, aItem, aFlags, &value, &cell );
++            value = wxControl::Ellipsize( value, aDC, wxELLIPSIZE_END, aRect.GetWidth() - 4 );
++
++            aDC.DrawText( value, aRect.x + 4, aRect.y + 2 );
++            return !value.IsEmpty();
++        }
++
+         if( aProperty->HasFlag( wxPG_PROP_READONLY ) && !( aFlags & Selected ) )
+         {
+             wxColour disabledFg = aGrid->GetCellDisabledTextColour();
+@@ -80,6 +125,15 @@ bool PG_CELL_RENDERER::Render( wxDC &aDC, const wxRect &aRect, const wxPropertyG
+ 
+     text = wxControl::Ellipsize( text, aDC, wxELLIPSIZE_END, aRect.GetWidth() );
+ 
++    // Same story for the label column: draw it indented by depth and keep our colours.
++    if( synthwave )
++    {
++        int indent = aProperty->GetDepth() * 16;
++
++        aDC.DrawText( text, aRect.x + indent + 4, aRect.y + 2 );
++        return !text.IsEmpty();
++    }
++
+     int imageWidth = PreDrawCell( aDC, aRect, aGrid, cell, preDrawFlags );
+ 
+     int imageOffset = aProperty->GetImageOffset( imageWidth );
