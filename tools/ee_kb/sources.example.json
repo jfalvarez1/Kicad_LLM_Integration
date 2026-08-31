@@ -1,0 +1,41 @@
+{
+  "_comment": [
+    "Template for the local EE knowledge base. Copy to sources.json and edit:",
+    "    cp tools/ee_kb/sources.example.json tools/ee_kb/sources.json",
+    "",
+    "sources.json is gitignored on purpose. This repository is public, and the paths",
+    "in it describe your private document library. The documents themselves are never",
+    "copied anywhere - they are read in place and only the generated index (also",
+    "gitignored) holds extracts, so nothing copyrighted leaves your machine.",
+    "",
+    "Paths accept ~ and environment variables. 'kind' is a free-form label used to",
+    "group results. 'extensions' defaults to pdf/md/txt/html; 'exclude' takes",
+    "case-insensitive substrings matched against the full path."
+  ],
+  "sources": [
+    {
+      "_note": "Reference works and textbooks you own",
+      "path": "~/Documents/ee-library/books",
+      "kind": "textbook",
+      "extensions": [".pdf"]
+    },
+    {
+      "_note": "Component datasheets - drop PDFs here and re-run build",
+      "path": "~/Documents/ee-library/datasheets",
+      "kind": "datasheet",
+      "extensions": [".pdf"]
+    },
+    {
+      "_note": "Your own notes, lesson pages and write-ups",
+      "path": "~/Documents/ee-library/notes",
+      "kind": "study-notes",
+      "extensions": [".html", ".md", ".txt"],
+      "exclude": ["node_modules", "_screenshots"]
+    },
+    {
+      "_note": "A single file can be listed directly",
+      "path": "~/projects/some-project/DESIGN_GUIDELINES.md",
+      "kind": "project-docs"
+    }
+  ]
+}

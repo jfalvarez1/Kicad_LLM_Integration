@@ -264,6 +264,15 @@ def iter_source_files(sources):
 
 
 def build(args):
+    if not os.path.exists(args.sources):
+        example = os.path.join(HERE, "sources.example.json")
+        raise SystemExit(
+            "no source list at %s\n"
+            "Copy the template and point it at your own documents:\n"
+            "    cp %s %s\n"
+            "(sources.json is gitignored - this repository is public.)"
+            % (args.sources, example, args.sources))
+
     with open(args.sources, encoding="utf-8") as fh:
         sources = json.load(fh)["sources"]
 
