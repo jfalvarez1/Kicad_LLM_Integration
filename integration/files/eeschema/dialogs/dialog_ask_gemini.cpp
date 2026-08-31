@@ -624,7 +624,14 @@ wxString DIALOG_ASK_GEMINI::CaptureSchematicImage()
     SCH_RENDER_SETTINGS* cfg = m_parent->GetRenderSettings();
     cfg->SetPrintDC( &dc );
     cfg->SetLayerColor( LAYER_DRAWINGSHEET, cfg->GetLayerColor( LAYER_SCHEMATIC_DRAWINGSHEET ) );
-    m_parent->PrintPage( cfg );
+
+    // KiCad 10 removed SCH_EDIT_FRAME::PrintPage; single-page rendering now lives on
+    // SCH_PRINTOUT. This mirrors SCH_EDIT_FRAME::DrawCurrentSheetToClipboard in
+    // eeschema/sheet.cpp - the printout applies its own scaling, so reset the DC scale
+    // first, and aForPrinting is false because we are drawing into a wxMemoryDC.
+    dc.SetUserScale( 1.0, 1.0 );
+    SCH_PRINTOUT printout( m_parent, wxEmptyString );
+    printout.PrintPage( m_parent->GetScreen(), &dc, false );
 
     dc.SelectObject( wxNullBitmap );
     screen->m_DrawOrg = old_org;
