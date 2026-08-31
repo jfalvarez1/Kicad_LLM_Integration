@@ -22,6 +22,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -34,7 +35,10 @@ if not OLLAMA.startswith("http"):
     OLLAMA = "http://" + OLLAMA
 
 EMBED_MODEL = os.environ.get("EE_KB_EMBED_MODEL", "qwen3-embedding:0.6b")
-CHAT_MODEL = os.environ.get("EE_KB_CHAT_MODEL", "qwen3-vl:32b")
+
+# 8b rather than 32b so the answer model and the embedding model both stay resident on a
+# card that is also driving a desktop. Override with EE_KB_CHAT_MODEL when the VRAM is free.
+CHAT_MODEL = os.environ.get("EE_KB_CHAT_MODEL", "qwen3-vl:8b")
 
 CHUNK_CHARS = 1400
 CHUNK_OVERLAP = 220
@@ -60,14 +64,32 @@ def ollama_post(path, payload, timeout=600):
                          % (OLLAMA, exc))
 
 
-def embed(texts):
-    """Embed a list of strings, returning a list of float lists."""
-    out = ollama_post("/api/embed", {"model": EMBED_MODEL, "input": texts})
+def embed(texts, attempts=3):
+    """Embed a list of strings, returning a list of float lists.
 
-    if "embeddings" not in out:
-        raise SystemExit("embedding failed: %s" % out)
+    Retries a couple of times: a long corpus run is otherwise at the mercy of one
+    transient hiccup, such as Ollama evicting the model to make room for another.
+    """
+    last = None
 
-    return out["embeddings"]
+    for attempt in range(attempts):
+        try:
+            out = ollama_post("/api/embed", {"model": EMBED_MODEL, "input": texts})
+        except SystemExit as exc:
+            last = exc
+            if attempt + 1 < attempts:
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise
+
+        if "embeddings" in out:
+            return out["embeddings"]
+
+        last = out
+        if attempt + 1 < attempts:
+            time.sleep(2 * (attempt + 1))
+
+    raise RuntimeError("embedding failed after %d attempts: %s" % (attempts, last))
 
 
 # ------------------------------------------------------------------ extraction
@@ -248,6 +270,7 @@ def build(args):
     conn = connect(args.db)
     total_chunks = 0
     indexed = skipped = 0
+    failures = []
 
     for path, kind in iter_source_files(sources):
         try:
@@ -267,44 +290,64 @@ def build(args):
             conn.execute("DELETE FROM chunks WHERE doc_id = ?", (row[0],))
             conn.execute("DELETE FROM documents WHERE id = ?", (row[0],))
 
-        print("  indexing %s" % os.path.basename(path))
+        print("  indexing %s" % os.path.basename(path), flush=True)
 
-        pieces = []           # (page, text)
-        for page, text in extract(path):
-            for piece in chunk(text):
-                pieces.append((page, piece))
+        # One unreadable document must not abandon the rest of the corpus: a run over
+        # hundreds of PDFs will meet at least one that the parser chokes on. Failures are
+        # recorded and reported at the end, and the file is retried on the next build
+        # because no document row was written for it.
+        try:
+            pieces = []           # (page, text)
+            for page, text in extract(path):
+                for piece in chunk(text):
+                    pieces.append((page, piece))
 
-        if not pieces:
-            print("    (no extractable text - scanned image PDF?)")
-            continue
+            if not pieces:
+                print("    (no extractable text - scanned image PDF?)", flush=True)
+                continue
 
-        cur = conn.execute(
-            "INSERT INTO documents (path, title, kind, sha256) VALUES (?, ?, ?, ?)",
-            (path, os.path.splitext(os.path.basename(path))[0], kind, digest))
-        doc_id = cur.lastrowid
+            cur = conn.execute(
+                "INSERT INTO documents (path, title, kind, sha256) VALUES (?, ?, ?, ?)",
+                (path, os.path.splitext(os.path.basename(path))[0], kind, digest))
+            doc_id = cur.lastrowid
 
-        for start in range(0, len(pieces), EMBED_BATCH):
-            batch = pieces[start:start + EMBED_BATCH]
-            vectors = embed([t for _p, t in batch])
+            for start in range(0, len(pieces), EMBED_BATCH):
+                batch = pieces[start:start + EMBED_BATCH]
+                vectors = embed([t for _p, t in batch])
 
-            conn.executemany(
-                "INSERT INTO chunks (doc_id, ord, page, text, embedding) "
-                "VALUES (?, ?, ?, ?, ?)",
-                [(doc_id, start + i, batch[i][0], batch[i][1], pack(vectors[i]))
-                 for i in range(len(batch))])
+                conn.executemany(
+                    "INSERT INTO chunks (doc_id, ord, page, text, embedding) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    [(doc_id, start + i, batch[i][0], batch[i][1], pack(vectors[i]))
+                     for i in range(len(batch))])
 
-            print("    %d/%d chunks" % (min(start + EMBED_BATCH, len(pieces)),
-                                        len(pieces)), end="\r")
+            conn.commit()
+            print("    %d chunks" % len(pieces), flush=True)
+            total_chunks += len(pieces)
+            indexed += 1
 
-        conn.commit()
-        print("    %d chunks           " % len(pieces))
-        total_chunks += len(pieces)
-        indexed += 1
+        except KeyboardInterrupt:
+            conn.rollback()
+            conn.close()
+            print("\ninterrupted - progress so far is saved, re-run to continue")
+            return 130
+        except Exception as exc:  # noqa: BLE001
+            conn.rollback()
+            failures.append((path, repr(exc)))
+            print("    ! failed: %s" % exc, flush=True)
 
     conn.close()
     print()
     print("indexed %d document(s), %d unchanged, %d new chunks"
           % (indexed, skipped, total_chunks))
+
+    if failures:
+        print()
+        print("%d document(s) failed and will be retried on the next build:"
+              % len(failures))
+        for path, err in failures:
+            print("  %s\n      %s" % (os.path.basename(path), err))
+
     return 0
 
 
