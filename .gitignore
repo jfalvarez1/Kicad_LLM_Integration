@@ -90,3 +90,7 @@ env/
 Thumbs.db
 nul
 v2_friend/
+
+# Screenshots of the running app can capture other windows on the desktop.
+eeschema-kicad10-running.png
+*-screenshot.png

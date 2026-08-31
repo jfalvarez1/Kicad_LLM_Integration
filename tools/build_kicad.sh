@@ -76,6 +76,34 @@ else
     cmake --build "$BUILD" --parallel "$JOBS"
 fi
 
+# Some runtime data is produced only by `cmake --install`, and eeschema resolves it
+# relative to the executable. Running straight out of the build tree without it pops
+# errors - a missing images.tar.gz renders every toolbar button as a "?" placeholder, and
+# a missing api.v1.schema.json raises "schema file not found" at startup. Borrow both from
+# an installed KiCad of the same series so a dev build is usable without a full install.
+SHARE="$BUILD/share/kicad"
+for src in "/c/Program Files/KiCad/10.0/share/kicad" \
+           "/c/Program Files/KiCad/9.0/share/kicad"; do
+    [ -d "$src" ] || continue
+
+    if [ ! -f "$SHARE/resources/images.tar.gz" ] && [ -f "$src/resources/images.tar.gz" ]; then
+        mkdir -p "$SHARE/resources"
+        cp "$src/resources/images.tar.gz" "$SHARE/resources/"
+        echo "copied toolbar icons from $src"
+    fi
+
+    if [ ! -d "$SHARE/schemas" ] && [ -d "$src/schemas" ]; then
+        mkdir -p "$SHARE"
+        cp -r "$src/schemas" "$SHARE/"
+        echo "copied API schemas from $src"
+    fi
+    break
+done
+
 echo
 echo "build products in $BUILD"
 ls -la "$BUILD"/eeschema/*.exe "$BUILD"/eeschema/*.dll 2>/dev/null || true
+echo
+echo "to run from the build tree:"
+echo "  PATH=/ucrt64/bin:$BUILD/api:$BUILD/common:$BUILD/common/gal:\$PATH \\"
+echo "    $BUILD/eeschema/eeschema.exe"
