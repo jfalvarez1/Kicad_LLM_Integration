@@ -1054,6 +1054,12 @@ void DIALOG_ASK_GEMINI::OnProviderChanged( wxCommandEvent& aEvent )
     AI_PROVIDER_MANAGER& mgr = AI_PROVIDER_MANAGER::Instance();
     mgr.SetCurrentProvider( type );
 
+    // Persist it. Without this the dropdown only changed the provider for the current
+    // session and the choice was silently forgotten on the next launch, so switching
+    // between Claude and a local model meant hand-editing ai_providers.ini.
+    // OnModelChanged already saves; this path did not.
+    mgr.SaveSettings();
+
     PopulateModels();
     UpdateProviderStatus();
 }
