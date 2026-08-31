@@ -4,6 +4,11 @@
 kicad-source/
 kicad-custom/
 build/
+
+# Local EE knowledge base: a generated index over your own documents. It contains
+# extracts of copyrighted material you own, so it must never be committed or shared.
+tools/ee_kb/*.sqlite
+tools/ee_kb/*.sqlite-journal
 installer_output/
 installer_package/
 ai_binaries/
