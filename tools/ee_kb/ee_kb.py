@@ -221,7 +221,7 @@ def iter_source_files(sources):
             continue
 
         if os.path.isfile(root):
-            yield root, kind
+            yield os.path.normpath(root), kind
             continue
 
         for dirpath, dirnames, filenames in os.walk(root):
@@ -235,7 +235,10 @@ def iter_source_files(sources):
                 full = os.path.join(dirpath, name)
                 if any(x in full.lower() for x in excludes):
                     continue
-                yield full, kind
+                # Normalised so the stored path is a stable key: the configured root may
+                # mix separators after expanduser, and the path is the identity used to
+                # skip unchanged files on the next build.
+                yield os.path.normpath(full), kind
 
 
 def build(args):
