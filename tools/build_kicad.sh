@@ -47,16 +47,26 @@ if [ "$CLEAN" = "1" ]; then
     rm -rf "$BUILD"
 fi
 
+# KiCad's FindOCC does not look in MSYS2's layout, where the headers live in an
+# opencascade/ subdirectory rather than directly on the include path.
+OCC_INC=/ucrt64/include/opencascade
+if [ ! -f "$OCC_INC/Standard_Version.hxx" ]; then
+    echo "OpenCascade headers not at $OCC_INC - is mingw-w64-ucrt-x86_64-opencascade installed?" >&2
+    exit 1
+fi
+
 echo "=== configuring ==="
 cmake -S "$SRC" -B "$BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+    -DOCC_INCLUDE_DIR="$OCC_INC" \
     -DKICAD_SCRIPTING_WXPYTHON=ON \
     -DKICAD_BUILD_QA_TESTS=OFF \
     -DKICAD_BUILD_I18N=OFF \
     -DKICAD_USE_PCH=ON \
     -DKICAD_UPDATE_CHECK=OFF \
-    -DKICAD_USE_SENTRY=OFF
+    -DKICAD_USE_SENTRY=OFF \
+    -Wno-dev
 
 echo
 echo "=== building (jobs=$JOBS${TARGET:+, target=$TARGET}) ==="
