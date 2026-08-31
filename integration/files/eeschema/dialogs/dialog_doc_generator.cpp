@@ -681,7 +681,7 @@ void DIALOG_DOC_GENERATOR::OnGenerateClick( wxCommandEvent& aEvent )
     }
 
     // Build prompt (main thread)
-    wxString prompt = GetDocTypePrompt( docType );
+    wxString prompt = AI_CONTEXT::EngineeringPreamble() + GetDocTypePrompt( docType );
     prompt += wxT( "\n\n" );
 
     bool includeBom = static_cast<DOC_SYNTH_CHECKBOX*>( m_includeBomCheck )->GetValue();
@@ -2278,7 +2278,7 @@ wxString DIALOG_DOC_GENERATOR::GenerateDocumentation( const wxString& aDocType )
     }
 
     // Build the prompt
-    wxString prompt = GetDocTypePrompt( aDocType );
+    wxString prompt = AI_CONTEXT::EngineeringPreamble() + GetDocTypePrompt( aDocType );
     prompt += wxT( "\n\n" );
 
     // Add schematic context

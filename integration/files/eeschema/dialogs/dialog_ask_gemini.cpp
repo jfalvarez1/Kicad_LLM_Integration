@@ -765,13 +765,12 @@ void DIALOG_ASK_GEMINI::OnAskButtonClick( wxCommandEvent& aEvent )
     wxString imageBase64 = CaptureSchematicImage();
     wxString schematicContext = GetSchematicContext();
 
-    wxString fullPrompt = wxT( "You are an expert electronics engineer and circuit designer assistant integrated into KiCad schematic editor. " );
-    fullPrompt += wxT( "I am showing you an image of my schematic along with detailed component information.\n\n" );
-    fullPrompt += wxT( "Please analyze the schematic IMAGE I am providing along with this text context:\n\n" );
+    wxString fullPrompt = AI_CONTEXT::EngineeringPreamble();
+    fullPrompt += wxT( "You are given an image of the schematic and the component data "
+                       "extracted from it. Use both.\n\n" );
     fullPrompt += schematicContext;
     fullPrompt += wxT( "\n\nUSER QUESTION:\n" );
     fullPrompt += question;
-    fullPrompt += wxT( "\n\nPlease provide a detailed, helpful response based on what you see in the schematic image and the component information provided." );
 
     // Query (background thread)
     m_statusIndicator->SetStatus( AI_STATUS_INDICATOR::WORKING,
@@ -858,13 +857,12 @@ wxString DIALOG_ASK_GEMINI::QueryGeminiWithImage( const wxString& aQuestion, con
 {
     wxString schematicContext = GetSchematicContext();
 
-    wxString fullPrompt = wxT( "You are an expert electronics engineer and circuit designer assistant integrated into KiCad schematic editor. " );
-    fullPrompt += wxT( "I am showing you an image of my schematic along with detailed component information.\n\n" );
-    fullPrompt += wxT( "Please analyze the schematic IMAGE I am providing along with this text context:\n\n" );
+    wxString fullPrompt = AI_CONTEXT::EngineeringPreamble();
+    fullPrompt += wxT( "You are given an image of the schematic and the component "
+                       "data extracted from it. Use both.\n\n" );
     fullPrompt += schematicContext;
     fullPrompt += wxT( "\n\nUSER QUESTION:\n" );
     fullPrompt += aQuestion;
-    fullPrompt += wxT( "\n\nPlease provide a detailed, helpful response based on what you see in the schematic image and the component information provided." );
 
     CURL* curl = curl_easy_init();
     if( !curl ) return wxT( "Error: Failed to initialize HTTP client." );
@@ -1154,13 +1152,12 @@ wxString DIALOG_ASK_GEMINI::QueryAI( const wxString& aQuestion, const wxString& 
     // Build the full prompt with schematic context
     wxString schematicContext = GetSchematicContext();
 
-    wxString fullPrompt = wxT( "You are an expert electronics engineer and circuit designer assistant integrated into KiCad schematic editor. " );
-    fullPrompt += wxT( "I am showing you an image of my schematic along with detailed component information.\n\n" );
-    fullPrompt += wxT( "Please analyze the schematic IMAGE I am providing along with this text context:\n\n" );
+    wxString fullPrompt = AI_CONTEXT::EngineeringPreamble();
+    fullPrompt += wxT( "You are given an image of the schematic and the component "
+                       "data extracted from it. Use both.\n\n" );
     fullPrompt += schematicContext;
     fullPrompt += wxT( "\n\nUSER QUESTION:\n" );
     fullPrompt += aQuestion;
-    fullPrompt += wxT( "\n\nPlease provide a detailed, helpful response based on what you see in the schematic image and the component information provided." );
 
     // Query the provider
     AI_RESPONSE response;

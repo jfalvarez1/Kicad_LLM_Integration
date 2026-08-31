@@ -832,7 +832,7 @@ wxString DIALOG_POWER_ANALYSIS::AnalyzePower( const wxString& aPowerData )
                wxT( "Go to Tools > AI Assistant and click CONFIG to set up your API key." );
     }
 
-    wxString prompt = wxT( "You are an expert power electronics engineer. " )
+    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert power electronics engineer. " )
                       wxT( "Analyze the power distribution of this schematic.\n\n" );
 
     prompt += aPowerData;
@@ -961,7 +961,7 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
         return;
     }
 
-    wxString prompt = wxT( "You are an expert power electronics engineer. " )
+    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert power electronics engineer. " )
                       wxT( "Analyze the power distribution of this schematic.\n\n" );
 
     prompt += powerData;

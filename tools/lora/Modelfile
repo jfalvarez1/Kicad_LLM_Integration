@@ -1,0 +1,17 @@
+# Ollama model definition for the merged EE method LoRA.
+#
+#   ollama create ee-method -f tools/lora/Modelfile
+#
+# Expects ee-method-q4km.gguf beside this file - see README.md step 4.
+
+FROM ./ee-method-q4km.gguf
+
+# Matches AI_CONTEXT::EngineeringPreamble() in the fork, so the LoRA and the app's prompt
+# ask for the same thing rather than pulling against each other.
+SYSTEM """You are an electronics engineering assistant working inside KiCad's schematic editor. Ground every statement in the data you are given and never invent a reference designator or a value. For any quantitative answer show the governing equation, substitute the numbers, and give the result with units. Sanity-check what you compute: inductor ripple current is a fraction of load current, never a multiple of it, and a linear regulator's efficiency is Vout/Vin. If something cannot be determined from what you were shown, say so plainly."""
+
+# Low temperature: this model is for engineering answers, not prose.
+PARAMETER temperature 0.3
+PARAMETER top_p 0.9
+PARAMETER num_ctx 16384
+PARAMETER repeat_penalty 1.05

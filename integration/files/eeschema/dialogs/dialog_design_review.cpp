@@ -754,7 +754,7 @@ wxString DIALOG_DESIGN_REVIEW::GenerateChecklist()
     wxString context = ExtractSchematicContext();
     wxString circuitType = m_circuitType->GetStringSelection();
 
-    wxString prompt = wxT( "You are an expert electronics design engineer performing a design review. " )
+    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert electronics design engineer performing a design review. " )
                       wxT( "Analyze this schematic and generate a comprehensive design review checklist.\n\n" );
 
     prompt += context;
@@ -1099,7 +1099,7 @@ void DIALOG_DESIGN_REVIEW::OnGenerateClick( wxCommandEvent& aEvent )
     wxString circuitType = m_circuitType->GetStringSelection();
 
     // Build prompt (main thread)
-    wxString prompt = wxT( "You are an expert electronics design engineer performing a design review. " )
+    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert electronics design engineer performing a design review. " )
                       wxT( "Analyze this schematic and generate a comprehensive design review checklist.\n\n" );
 
     prompt += context;

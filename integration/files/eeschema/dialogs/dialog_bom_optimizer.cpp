@@ -826,7 +826,7 @@ wxString DIALOG_BOM_OPTIMIZER::AnalyzeBOM( const wxString& aBomData, const wxStr
                wxT( "Go to Tools > AI Assistant and click CONFIG to set up your API key." );
     }
 
-    wxString prompt = wxT( "You are an expert electronics engineer and procurement specialist. " )
+    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert electronics engineer and procurement specialist. " )
                       wxT( "Analyze this Bill of Materials and provide optimization suggestions.\n\n" );
 
     prompt += aBomData;
@@ -988,7 +988,7 @@ void DIALOG_BOM_OPTIMIZER::OnAnalyzeClick( wxCommandEvent& aEvent )
     PopulateBOMList();
 
     // Build prompt (main thread)
-    wxString prompt = wxT( "You are an expert electronics engineer and procurement specialist. " )
+    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert electronics engineer and procurement specialist. " )
                       wxT( "Analyze this Bill of Materials and provide optimization suggestions.\n\n" );
 
     prompt += bomData;

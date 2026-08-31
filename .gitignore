@@ -94,3 +94,9 @@ v2_friend/
 # Screenshots of the running app can capture other windows on the desktop.
 eeschema-kicad10-running.png
 *-screenshot.png
+
+# LoRA training artifacts: large, machine-specific, and regenerable.
+tools/lora/dataset.jsonl
+tools/lora/.done_chunks
+tools/lora/out/
+tools/lora/*.gguf
