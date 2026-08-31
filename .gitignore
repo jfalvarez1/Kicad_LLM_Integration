@@ -48,3 +48,5 @@ env/
 # OS specific
 .DS_Store
 Thumbs.db
+nul
+v2_friend/
