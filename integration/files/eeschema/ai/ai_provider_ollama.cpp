@@ -247,8 +247,27 @@ AI_RESPONSE OLLAMA_PROVIDER::QueryWithImage( const wxString& aPrompt,
     {
         if( res == CURLE_COULDNT_CONNECT )
         {
-            response.error = wxT( "Cannot connect to Ollama server. Is Ollama running?\n"
-                                  "Start Ollama with: ollama serve" );
+            // Name the endpoint that actually failed. Port 11435 is the retrieval proxy
+            // rather than Ollama itself, and "is Ollama running?" sends people to check
+            // the wrong process when the proxy is the thing that is down.
+            const wxString endpoint = m_config.apiEndpoint;
+
+            if( endpoint.Contains( wxT( ":11435" ) ) )
+            {
+                response.error = wxString::Format(
+                        wxT( "Cannot reach the retrieval proxy at %s.\n\n"
+                             "Start it with run_rag_proxy.bat, or switch this provider "
+                             "back to http://localhost:11434 in CONFIG to use Ollama "
+                             "directly without your document library." ),
+                        endpoint );
+            }
+            else
+            {
+                response.error = wxString::Format(
+                        wxT( "Cannot connect to Ollama at %s.\n\n"
+                             "Start it with:  ollama serve" ),
+                        endpoint );
+            }
         }
         else
         {

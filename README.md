@@ -150,9 +150,10 @@ It's genuinely optional; retrieval does most of the work.
 
 ## Also here
 
-- `kicad_llm_assistant/` — an older standalone Python plugin for the **PCB** editor
-  (component analysis via OpenAI). Independent of the C++ fork.
-- `dark_theme/behave-dark.json` — a colour scheme; copy to `%APPDATA%\kicad\<ver>\colors\`.
+[`kicad_llm_assistant/`](kicad_llm_assistant/) is an older, standalone Python plugin for
+the **PCB** editor — component analysis via OpenAI, written against KiCad 9. It is
+unrelated to the schematic fork above and is not needed to use it. A "Behave Dark" colour
+scheme ships alongside it and is usable on its own.
 
 ## Requirements
 

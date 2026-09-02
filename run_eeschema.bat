@@ -28,14 +28,24 @@ if /I "%~1"=="/plain" ( set "GROUND=0" & shift )
 if not exist "%ROOT%tools\ee_kb\ee_kb.sqlite" set "GROUND=0"
 
 if "%GROUND%"=="1" (
-    REM Start the proxy only if nothing is already answering on 11435.
-    netstat -an | findstr /C:"127.0.0.1:11435" | findstr LISTENING >nul 2>&1
+    REM A listening socket is not the same as a working proxy, so ask it a real
+    REM question. Pointing KiCad at a dead endpoint makes every query fail.
+    call :probe
     if errorlevel 1 (
         echo Starting the retrieval proxy...
         start "EE retrieval proxy" /MIN cmd /c ""%ROOT%run_rag_proxy.bat""
-        REM give it a moment to bind before KiCad asks anything of it
-        ping -n 4 127.0.0.1 >nul
+        REM poll rather than guessing a fixed delay - first start loads the index
+        for /L %%i in (1,1,15) do (
+            ping -n 2 127.0.0.1 >nul
+            call :probe && goto :ready
+        )
+        echo   proxy did not come up - continuing without grounding
+        set "GROUND=0"
     )
+)
+:ready
+
+if "%GROUND%"=="1" (
     python "%ROOT%tools\ee_kb\set_endpoint.py" grounded
 ) else (
     python "%ROOT%tools\ee_kb\set_endpoint.py" direct
@@ -45,3 +55,15 @@ set "PATH=C:\msys64\ucrt64\bin;%BUILD%\api;%BUILD%\common;%BUILD%\common\gal;%BU
 
 start "" "%BUILD%\eeschema\eeschema.exe" %*
 endlocal
+exit /b 0
+
+REM --- does the retrieval proxy actually answer? -----------------------------
+REM curl ships with Windows 10+. Falls back to a socket check if it is missing.
+:probe
+where curl >nul 2>&1
+if errorlevel 1 (
+    netstat -an | findstr /C:"127.0.0.1:11435" | findstr LISTENING >nul 2>&1
+    exit /b %errorlevel%
+)
+curl -s -f -m 3 http://localhost:11435/api/tags >nul 2>&1
+exit /b %errorlevel%
