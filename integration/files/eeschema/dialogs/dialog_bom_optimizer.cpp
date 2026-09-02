@@ -23,6 +23,7 @@
 
 #include <dialogs/dialog_bom_optimizer.h>
 #include <dialogs/panel_ai_provider.h>
+#include <dialogs/ai_ui_components.h>
 #include <dialogs/panel_ai_context.h>
 #include <sch_edit_frame.h>
 #include <printing/sch_printout.h>
@@ -103,157 +104,7 @@ static const wxColour SYNTH_YELLOW( 255, 255, 0 );
 static const wxColour SYNTH_GRID( 40, 20, 60 );
 
 // Custom panel with synthwave background
-class BOM_SYNTHWAVE_PANEL : public wxPanel
-{
-public:
-    BOM_SYNTHWAVE_PANEL( wxWindow* parent ) : wxPanel( parent ), m_animPhase( 0.0f )
-    {
-        SetBackgroundStyle( wxBG_STYLE_PAINT );
-        Bind( wxEVT_PAINT, &BOM_SYNTHWAVE_PANEL::OnPaint, this );
-        Bind( wxEVT_ERASE_BACKGROUND, &BOM_SYNTHWAVE_PANEL::OnEraseBackground, this );
-    }
 
-    void SetAnimationPhase( float phase ) { m_animPhase = phase; }
-
-private:
-    void OnEraseBackground( wxEraseEvent& evt ) {}
-
-    void OnPaint( wxPaintEvent& evt )
-    {
-        wxAutoBufferedPaintDC dc( this );
-        wxSize size = GetSize();
-        int width = size.GetWidth();
-        int height = size.GetHeight();
-        int centerX = width / 2;
-
-        // Horizon line at 55% from top
-        int horizonY = (int)( height * 0.55f );
-
-        // Sky gradient - deep purple to sunset colors
-        for( int y = 0; y < horizonY; y++ )
-        {
-            float ratio = (float)y / (float)horizonY;
-            int r, g, b;
-            if( ratio < 0.4f )
-            {
-                float t = ratio / 0.4f;
-                r = (int)( 13 + ( 80 - 13 ) * t );
-                g = (int)( 2 + ( 10 - 2 ) * t );
-                b = (int)( 33 + ( 90 - 33 ) * t );
-            }
-            else if( ratio < 0.7f )
-            {
-                float t = ( ratio - 0.4f ) / 0.3f;
-                r = (int)( 80 + ( 255 - 80 ) * t );
-                g = (int)( 10 + ( 80 - 10 ) * t );
-                b = (int)( 90 + ( 120 - 90 ) * t );
-            }
-            else
-            {
-                float t = ( ratio - 0.7f ) / 0.3f;
-                r = 255;
-                g = (int)( 80 + ( 180 - 80 ) * t );
-                b = (int)( 120 + ( 50 - 120 ) * t );
-            }
-            dc.SetPen( wxPen( wxColour( r, g, b ) ) );
-            dc.DrawLine( 0, y, width, y );
-        }
-
-        // Large sunset sun
-        int sunRadius = (int)( std::min( width, height ) * 0.25f );
-        int sunCenterY = horizonY + sunRadius / 4;
-
-        // Sun outer glow
-        for( int r = sunRadius + 60; r > sunRadius; r -= 3 )
-        {
-            int alpha = (int)( 40 * ( 1.0f - (float)( r - sunRadius ) / 60.0f ) );
-            dc.SetBrush( *wxTRANSPARENT_BRUSH );
-            dc.SetPen( wxPen( wxColour( 255, 200, 100, alpha ), 2 ) );
-            dc.DrawCircle( centerX, sunCenterY, r );
-        }
-
-        // Sun body gradient
-        for( int r = sunRadius; r > 0; r -= 2 )
-        {
-            float sunRatio = (float)r / (float)sunRadius;
-            int sr = 255;
-            int sg = (int)( 220 - 140 * ( 1.0f - sunRatio ) );
-            int sb = (int)( 80 * sunRatio );
-            dc.SetBrush( wxBrush( wxColour( sr, sg, sb ) ) );
-            dc.SetPen( *wxTRANSPARENT_PEN );
-            dc.DrawCircle( centerX, sunCenterY, r );
-        }
-
-        // Sun stripes
-        dc.SetPen( wxPen( wxColour( 13, 2, 33 ), 4 ) );
-        int numStripes = 6;
-        int stripeSpacing = sunRadius / ( numStripes + 1 );
-        for( int i = 1; i <= numStripes; i++ )
-        {
-            int stripeY = sunCenterY - sunRadius + i * stripeSpacing * 2;
-            if( stripeY > sunCenterY - sunRadius && stripeY < horizonY )
-            {
-                int dy = abs( stripeY - sunCenterY );
-                if( dy < sunRadius )
-                {
-                    int halfWidth = (int)sqrt( (float)( sunRadius * sunRadius - dy * dy ) );
-                    dc.DrawLine( centerX - halfWidth, stripeY, centerX + halfWidth, stripeY );
-                }
-            }
-        }
-
-        // Ground gradient
-        for( int y = horizonY; y < height; y++ )
-        {
-            float ratio = (float)( y - horizonY ) / (float)( height - horizonY );
-            int r = (int)( 40 - 30 * ratio );
-            int g = (int)( 10 - 8 * ratio );
-            int b = (int)( 60 - 40 * ratio );
-            dc.SetPen( wxPen( wxColour( r, g, b ) ) );
-            dc.DrawLine( 0, y, width, y );
-        }
-
-        // Static horizontal grid lines
-        for( int i = 1; i <= 15; i++ )
-        {
-            float perspectiveFactor = (float)i / 15.0f;
-            float expFactor = perspectiveFactor * perspectiveFactor;
-            int y = horizonY + (int)( ( height - horizonY ) * expFactor );
-            if( y < height )
-            {
-                int alpha = (int)( 30 + 100 * expFactor );
-                dc.SetPen( wxPen( wxColour( 255, 41, 117, alpha ), 1 ) );
-                dc.DrawLine( 0, y, width, y );
-            }
-        }
-
-        // Static vertical grid lines
-        int numVerticals = 20;
-        for( int i = -numVerticals / 2; i <= numVerticals / 2; i++ )
-        {
-            int bottomX = centerX + i * ( width / numVerticals );
-            if( i != 0 )
-            {
-                int alpha = 50 - abs( i ) * 2;
-                if( alpha > 10 )
-                {
-                    dc.SetPen( wxPen( wxColour( 0, 255, 255, alpha ), 1 ) );
-                    dc.DrawLine( centerX, horizonY, bottomX, height );
-                }
-            }
-        }
-
-        // Horizon glow
-        for( int i = 3; i >= 0; i-- )
-        {
-            int alpha = 40 + ( 3 - i ) * 30;
-            dc.SetPen( wxPen( wxColour( 255, 100, 200, alpha ), i + 1 ) );
-            dc.DrawLine( 0, horizonY + i, width, horizonY + i );
-        }
-    }
-
-    float m_animPhase;
-};
 
 // Neon-styled button
 class BOM_NEON_BUTTON : public wxPanel
@@ -360,6 +211,12 @@ private:
     void OnPaint( wxPaintEvent& evt )
     {
         wxPaintDC dc( this );
+        // Paint the surface rather than relying on the parent showing through:
+        // a transparent window composites only if the parent repaints underneath
+        // first, which made this label vanish in some dialogs and not others.
+        dc.SetBackground( wxBrush( AI_COLORS::BG_DARK ) );
+        dc.Clear();
+
         dc.SetBackgroundMode( wxTRANSPARENT );
         dc.SetFont( m_font );
         dc.SetTextForeground( m_foreground );
@@ -386,13 +243,17 @@ DIALOG_BOM_OPTIMIZER::DIALOG_BOM_OPTIMIZER( SCH_EDIT_FRAME* aParent ) :
     m_requestToken = 0;
     m_queryInProgress = false;
 
-    m_mainPanel = new BOM_SYNTHWAVE_PANEL( this );
+    m_mainPanel = new AI_GLOW_PANEL( this, true, true );
 
     wxBoxSizer* dialogSizer = new wxBoxSizer( wxVERTICAL );
     dialogSizer->Add( m_mainPanel, 1, wxEXPAND );
     SetSizer( dialogSizer );
 
     wxBoxSizer* mainSizer = new wxBoxSizer( wxVERTICAL );
+
+    // Reserve the decorative band AI_GLOW_PANEL paints across the top, so no
+    // control is laid out over the sun or the grid.
+    mainSizer->AddSpacer( AI_GLOW_PANEL::SceneBandHeight() );
 
     // Title - using BOM_SYNTH_LABEL for true transparency on Windows
     BOM_SYNTH_LABEL* titleLabel = new BOM_SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "BOM OPTIMIZER" ) );
@@ -558,7 +419,7 @@ void DIALOG_BOM_OPTIMIZER::OnAnimTimer( wxTimerEvent& aEvent )
     if( m_animPhase > 6.28318f )
         m_animPhase -= 6.28318f;
 
-    BOM_SYNTHWAVE_PANEL* panel = dynamic_cast<BOM_SYNTHWAVE_PANEL*>( m_mainPanel );
+    AI_GLOW_PANEL* panel = dynamic_cast<AI_GLOW_PANEL*>( m_mainPanel );
     if( panel )
         panel->SetAnimationPhase( m_animPhase );
 

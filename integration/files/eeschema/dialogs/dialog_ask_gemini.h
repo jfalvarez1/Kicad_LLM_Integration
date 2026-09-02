@@ -75,19 +75,7 @@ private:
 /**
  * Custom panel with synthwave gradient background
  */
-class SYNTHWAVE_PANEL : public wxPanel
-{
-public:
-    SYNTHWAVE_PANEL( wxWindow* aParent );
-    // Don't refresh the whole panel on phase change - this causes child flicker
-    // Only refresh specific regions that need animation
-    void SetAnimationPhase( float aPhase ) { m_animPhase = aPhase; /* Skip Refresh() to prevent flicker */ }
 
-private:
-    void OnPaint( wxPaintEvent& aEvent );
-    void OnEraseBackground( wxEraseEvent& aEvent ) { /* Do nothing to prevent flicker */ }
-    float m_animPhase;
-};
 
 /**
  * Custom neon-styled button for synthwave theme
@@ -144,7 +132,7 @@ private:
     wxString CaptureSchematicImage();
 
     SCH_EDIT_FRAME*   m_parent;
-    SYNTHWAVE_PANEL*  m_mainPanel;
+    AI_GLOW_PANEL*  m_mainPanel;
     wxTextCtrl*       m_questionInput;
     wxTextCtrl*       m_responseOutput;
     SYNTH_LABEL*      m_titleLabel;

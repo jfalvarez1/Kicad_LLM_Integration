@@ -89,103 +89,164 @@ public:
     void SetShowGrid( bool show ) { m_showGrid = show; }
     void SetShowSun( bool show ) { m_showSun = show; }
 
+    /**
+     * Height of the decorative band at the top of the panel.
+     *
+     * Dialogs reserve exactly this much before laying anything out, so no control is ever
+     * positioned over the scene. Painting scenery behind opaque widgets half-hides the art
+     * and drops labels onto grid lines; giving it its own strip makes it deliberate.
+     */
+    static int SceneBandHeight() { return 118; }
+
 private:
     void OnPaint( wxPaintEvent& )
     {
         wxBufferedPaintDC dc( this );
-        wxSize size = GetClientSize();
-        int width = size.GetWidth();
-        int height = size.GetHeight();
+        const wxSize size = GetClientSize();
+        const int width = size.GetWidth();
+        const int height = size.GetHeight();
 
-        // Safety check: avoid painting on zero-sized or very small window
+        // Outrun palette, kept in one place so the whole suite retunes together.
+        const wxColour VOID_BG = AI_COLORS::BG_DARK;  // flat content surface; labels fill with
+                                                     // the same colour, so they blend exactly
+        const wxColour SKY_TOP(  18,   4,  43 );
+        const wxColour SKY_MID(  59,  17,  99 );
+        const wxColour SKY_LOW( 139,  30,  91 );
+        const wxColour GOLD(    255, 230, 109 );
+        const wxColour AMBER(   255, 162,  58 );
+        const wxColour CORAL(   255,  95, 109 );
+        const wxColour MAGENTA( 255,  46, 136 );
+        const wxColour CYAN(      0, 229, 255 );
+        const wxColour GRID_MAG( 180,  38, 122 );
+
         if( width < 10 || height < 10 )
         {
-            dc.SetBackground( wxBrush( AI_COLORS::BG_DARK ) );
+            dc.SetBackground( wxBrush( VOID_BG ) );
             dc.Clear();
             return;
         }
 
-        // Gradient background
-        for( int y = 0; y < height; y++ )
+        // Flat base everywhere first, so text contrast never depends on where a control
+        // happens to land.
+        dc.SetBackground( wxBrush( VOID_BG ) );
+        dc.Clear();
+
+        if( !m_showSun && !m_showGrid )
+            return;                     // plain surface, used by the settings dialog
+
+        const int centerX = width / 2;
+
+        int sceneH = std::min( SceneBandHeight(), std::max( 60, height / 3 ) );
+        const int horizonY = static_cast<int>( sceneH * 0.72f );
+
+        // ------------------------------------------------------------ sky
+        for( int y = 0; y < horizonY; y++ )
         {
-            float ratio = static_cast<float>( y ) / static_cast<float>( height );
-            int r = AI_COLORS::BG_DARK.Red() + static_cast<int>( ( AI_COLORS::BG_LIGHT.Red() - AI_COLORS::BG_DARK.Red() ) * ratio );
-            int g = AI_COLORS::BG_DARK.Green() + static_cast<int>( ( AI_COLORS::BG_LIGHT.Green() - AI_COLORS::BG_DARK.Green() ) * ratio );
-            int b = AI_COLORS::BG_DARK.Blue() + static_cast<int>( ( AI_COLORS::BG_LIGHT.Blue() - AI_COLORS::BG_DARK.Blue() ) * ratio );
-            dc.SetPen( wxPen( wxColour( r, g, b ) ) );
+            const float t = static_cast<float>( y ) / static_cast<float>( horizonY );
+            wxColour a, b;
+            float u;
+
+            if( t < 0.55f ) { a = SKY_TOP; b = SKY_MID; u = t / 0.55f; }
+            else            { a = SKY_MID; b = SKY_LOW; u = ( t - 0.55f ) / 0.45f; }
+
+            dc.SetPen( wxPen( wxColour(
+                    static_cast<int>( a.Red()   + ( b.Red()   - a.Red()   ) * u ),
+                    static_cast<int>( a.Green() + ( b.Green() - a.Green() ) * u ),
+                    static_cast<int>( a.Blue()  + ( b.Blue()  - a.Blue()  ) * u ) ) ) );
             dc.DrawLine( 0, y, width, y );
         }
 
-        if( m_showGrid )
-        {
-            // Perspective grid
-            int horizonY = std::max( 1, height / 2 );
-            float gridOffset = fmod( m_animPhase * 50.0f, 30.0f );
-
-            // Horizontal lines with perspective
-            int groundHeight = std::max( 1, height - horizonY );
-            for( int i = 0; i < 20; i++ )
-            {
-                float perspectiveFactor = static_cast<float>( i + 1 ) / 20.0f;
-                int y = horizonY + static_cast<int>( groundHeight * perspectiveFactor );
-                y += static_cast<int>( gridOffset * perspectiveFactor );
-                if( y < height )
-                {
-                    int alpha = static_cast<int>( 30 + 50 * perspectiveFactor );
-                    dc.SetPen( wxPen( wxColour( m_glowColor.Red(), m_glowColor.Green(), m_glowColor.Blue(), alpha ), 1 ) );
-                    dc.DrawLine( 0, y, width, y );
-                }
-            }
-
-            // Vertical converging lines
-            int centerX = width / 2;
-            for( int i = -10; i <= 10; i++ )
-            {
-                int bottomX = centerX + i * 80;
-                int topX = centerX + i * 10;
-                dc.SetPen( wxPen( wxColour( AI_COLORS::NEON_CYAN.Red(), AI_COLORS::NEON_CYAN.Green(), AI_COLORS::NEON_CYAN.Blue(), 30 ), 1 ) );
-                dc.DrawLine( topX, horizonY, bottomX, height );
-            }
-        }
-
+        // ------------------------------------------------------------ sun
+        // Scanline by scanline: a vertical gold to magenta gradient with slits that
+        // thicken toward the bottom. That is what reads as synthwave; a radial blend
+        // does not.
         if( m_showSun )
         {
-            int centerX = width / 2;
-            int sunY = std::max( 30, height / 2 - 30 );
-            int sunRadius = std::max( 1, 40 );
+            const int sunR = std::max( 28, static_cast<int>( sceneH * 0.58f ) );
+            const int sunCY = horizonY - static_cast<int>( sunR * 0.05f );
 
-            for( int r = sunRadius; r > 0; r -= 2 )
+            for( int dy = -sunR; dy <= sunR; dy++ )
             {
-                int alpha = static_cast<int>( 100 * static_cast<float>( r ) / sunRadius );
-                float pulse = 0.8f + 0.2f * sin( m_animPhase * 3.0f );
-                dc.SetBrush( wxBrush( wxColour( 255, static_cast<int>( 100 * pulse ), 0, alpha ) ) );
-                dc.SetPen( *wxTRANSPARENT_PEN );
-                dc.DrawCircle( centerX, sunY, r );
-            }
+                const int y = sunCY + dy;
 
-            // Sun stripes
-            dc.SetPen( wxPen( AI_COLORS::BG_DARK, 3 ) );
-            for( int i = 0; i < 5; i++ )
-            {
-                int lineY = sunY - sunRadius + 20 + i * 12;
-                if( lineY > sunY - sunRadius && lineY < sunY + sunRadius )
-                    dc.DrawLine( centerX - sunRadius, lineY, centerX + sunRadius, lineY );
+                if( y < 0 || y >= horizonY )
+                    continue;
+
+                const float d = static_cast<float>( dy + sunR ) / static_cast<float>( 2 * sunR );
+
+                if( d > 0.34f )
+                {
+                    const int period = std::max( 4, static_cast<int>( 16 - 10 * d ) );
+                    const int gap = std::max( 1, static_cast<int>( 1 + 5 * ( d - 0.34f ) ) );
+
+                    if( ( ( y - sunCY ) % period + period ) % period < gap )
+                        continue;
+                }
+
+                wxColour a, b;
+                float u;
+
+                if( d < 0.4f )       { a = GOLD;  b = AMBER;   u = d / 0.4f; }
+                else if( d < 0.72f ) { a = AMBER; b = CORAL;   u = ( d - 0.4f ) / 0.32f; }
+                else                 { a = CORAL; b = MAGENTA; u = ( d - 0.72f ) / 0.28f; }
+
+                const int halfW = static_cast<int>(
+                        std::sqrt( static_cast<float>( sunR * sunR - dy * dy ) ) );
+
+                dc.SetPen( wxPen( wxColour(
+                        static_cast<int>( a.Red()   + ( b.Red()   - a.Red()   ) * u ),
+                        static_cast<int>( a.Green() + ( b.Green() - a.Green() ) * u ),
+                        static_cast<int>( a.Blue()  + ( b.Blue()  - a.Blue()  ) * u ) ) ) );
+                dc.DrawLine( centerX - halfW, y, centerX + halfW, y );
             }
         }
 
-        // Top glow accent
-        for( int i = 0; i < 3; i++ )
+        // -------------------------------------------------------- horizon
+        dc.SetPen( wxPen( MAGENTA, 3 ) );
+        dc.DrawLine( 0, horizonY - 1, width, horizonY - 1 );
+        dc.SetPen( wxPen( CYAN, 1 ) );
+        dc.DrawLine( 0, horizonY, width, horizonY );
+
+        // ----------------------------------------------------------- grid
+        const int gridH = std::max( 0, sceneH - horizonY );
+
+        if( m_showGrid && gridH > 6 )
         {
-            int alpha = 60 - i * 20;
-            dc.SetPen( wxPen( wxColour( m_glowColor.Red(), m_glowColor.Green(), m_glowColor.Blue(), alpha ), 2 ) );
-            dc.DrawLine( 0, i * 2, width, i * 2 );
+            for( int i = 1; i <= 9; i++ )
+            {
+                const float f = static_cast<float>( i ) / 9.0f;
+                const int y = horizonY + static_cast<int>( gridH * f * f );
+
+                if( y >= horizonY + gridH )
+                    break;
+
+                const int fade = static_cast<int>( 30 + 120 * ( 1.0f - f ) );
+                dc.SetPen( wxPen( wxColour( GRID_MAG.Red(), GRID_MAG.Green(),
+                                            GRID_MAG.Blue(), fade ), 1 ) );
+                dc.DrawLine( 0, y, width, y );
+            }
+
+            for( int i = -10; i <= 10; i++ )
+            {
+                if( i == 0 )
+                    continue;
+
+                const int xBottom = centerX + i * ( width / 6 );
+                const int fade = std::max( 0, 90 - std::abs( i ) * 7 );
+
+                if( fade <= 8 )
+                    continue;
+
+                dc.SetPen( wxPen( wxColour( CYAN.Red(), CYAN.Green(), CYAN.Blue(), fade ), 1 ) );
+                dc.DrawLine( centerX, horizonY, xBottom, horizonY + gridH );
+            }
         }
     }
 
-    float     m_animPhase;
-    bool      m_showGrid;
-    bool      m_showSun;
-    wxColour  m_glowColor;
+    float    m_animPhase;
+    bool     m_showGrid;
+    bool     m_showSun;
+    wxColour m_glowColor;
 };
 
 // ============================================================================
@@ -333,6 +394,15 @@ private:
     void OnPaint( wxPaintEvent& )
     {
         wxPaintDC dc( this );
+
+        // Paint the surface rather than relying on the parent showing through. A
+        // wxTRANSPARENT_WINDOW composites only if the parent happens to repaint
+        // underneath first, which is timing-dependent: the same label rendered in one
+        // dialog and vanished in another. The content area behind these labels is a
+        // single flat colour now, so filling it is exact and always visible.
+        dc.SetBackground( wxBrush( AI_COLORS::BG_DARK ) );
+        dc.Clear();
+
         dc.SetBackgroundMode( wxTRANSPARENT );
         dc.SetFont( m_font );
         dc.SetTextForeground( m_foreground );
