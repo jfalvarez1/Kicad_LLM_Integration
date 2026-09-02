@@ -143,173 +143,162 @@ SYNTHWAVE_PANEL::SYNTHWAVE_PANEL( wxWindow* aParent ) :
 void SYNTHWAVE_PANEL::OnPaint( wxPaintEvent& aEvent )
 {
     wxBufferedPaintDC dc( this );
-    wxSize size = GetClientSize();
-    int width = size.GetWidth();
-    int height = size.GetHeight();
+    const wxSize size = GetClientSize();
+    const int width = size.GetWidth();
+    const int height = size.GetHeight();
 
-    // Safety check: avoid painting on zero-sized or very small window
+    // Outrun palette. Kept together so the whole dialog can be retuned from one place.
+    const wxColour VOID_BG(  11,   1,  22 );   // content background - deliberately flat
+    const wxColour SKY_TOP(  18,   4,  43 );
+    const wxColour SKY_MID(  59,  17,  99 );
+    const wxColour SKY_LOW( 139,  30,  91 );
+    const wxColour GOLD(    255, 230, 109 );
+    const wxColour AMBER(   255, 162,  58 );
+    const wxColour CORAL(   255,  95, 109 );
+    const wxColour MAGENTA( 255,  46, 136 );
+    const wxColour CYAN(      0, 229, 255 );
+    const wxColour GRID_MAG( 180,  38, 122 );
+
     if( width < 10 || height < 10 )
     {
-        dc.SetBackground( wxBrush( wxColour( 13, 2, 33 ) ) );
+        dc.SetBackground( wxBrush( VOID_BG ) );
         dc.Clear();
         return;
     }
-    int centerX = width / 2;
 
-    // Horizon line at 55% from top (gives more sky for the sunset)
-    int horizonY = std::max( 1, static_cast<int>( height * 0.55f ) );
+    // Flat base first: everything outside the scene band is a calm dark surface, so text
+    // contrast never depends on where a control happens to land.
+    dc.SetBackground( wxBrush( VOID_BG ) );
+    dc.Clear();
 
-    // =========================================================================
-    // SKY GRADIENT - Deep purple at top, warm sunset colors at horizon
-    // =========================================================================
+    const int centerX = width / 2;
+
+    // The decorative band, and nothing is laid out inside it - the sizer reserves this
+    // much at the top (see SCENE_BAND_H). Drawing scenery behind opaque controls just
+    // half-hides the art and puts labels on top of grid lines; giving it its own strip
+    // makes it deliberate. Capped so a taller dialog gives its space to the answer.
+    int sceneH = static_cast<int>( height * 0.17f );
+    sceneH = std::max( 96, std::min( sceneH, 132 ) );
+    const int horizonY = static_cast<int>( sceneH * 0.72f );
+
+    // ---------------------------------------------------------------- sky
     for( int y = 0; y < horizonY; y++ )
     {
-        float ratio = static_cast<float>( y ) / static_cast<float>( horizonY );
+        const float t = static_cast<float>( y ) / static_cast<float>( horizonY );
+        wxColour a, b;
+        float u;
 
-        // Create a multi-stop gradient: deep purple -> magenta -> orange -> yellow at horizon
-        int r, g, b;
-        if( ratio < 0.4f )
+        if( t < 0.55f )
         {
-            // Top section: deep purple to magenta
-            float t = ratio / 0.4f;
-            r = static_cast<int>( 13 + ( 80 - 13 ) * t );      // 13 -> 80
-            g = static_cast<int>( 2 + ( 10 - 2 ) * t );        // 2 -> 10
-            b = static_cast<int>( 33 + ( 90 - 33 ) * t );      // 33 -> 90
-        }
-        else if( ratio < 0.7f )
-        {
-            // Middle section: magenta to warm orange/pink
-            float t = ( ratio - 0.4f ) / 0.3f;
-            r = static_cast<int>( 80 + ( 255 - 80 ) * t );     // 80 -> 255
-            g = static_cast<int>( 10 + ( 80 - 10 ) * t );      // 10 -> 80
-            b = static_cast<int>( 90 + ( 120 - 90 ) * t );     // 90 -> 120
+            a = SKY_TOP; b = SKY_MID; u = t / 0.55f;
         }
         else
         {
-            // Near horizon: orange/pink to golden yellow
-            float t = ( ratio - 0.7f ) / 0.3f;
-            r = 255;                                            // stay at 255
-            g = static_cast<int>( 80 + ( 180 - 80 ) * t );     // 80 -> 180
-            b = static_cast<int>( 120 + ( 50 - 120 ) * t );    // 120 -> 50
+            a = SKY_MID; b = SKY_LOW; u = ( t - 0.55f ) / 0.45f;
         }
-        dc.SetPen( wxPen( wxColour( r, g, b ) ) );
+
+        dc.SetPen( wxPen( wxColour(
+                static_cast<int>( a.Red()   + ( b.Red()   - a.Red()   ) * u ),
+                static_cast<int>( a.Green() + ( b.Green() - a.Green() ) * u ),
+                static_cast<int>( a.Blue()  + ( b.Blue()  - a.Blue()  ) * u ) ) ) );
         dc.DrawLine( 0, y, width, y );
     }
 
-    // =========================================================================
-    // LARGE SUNSET SUN - Positioned at horizon, half visible
-    // =========================================================================
-    int sunRadius = std::max( 1, static_cast<int>( std::min( width, height ) * 0.25f ) );  // 25% of smaller dimension
-    int sunCenterY = horizonY + sunRadius / 4;  // Sun center slightly below horizon (mostly visible)
+    // ---------------------------------------------------------------- sun
+    // Drawn scanline by scanline: a vertical gold -> magenta gradient with horizontal
+    // slits that thicken toward the bottom. That gradient and those widening slits are
+    // what actually reads as "synthwave"; a radial blend does not.
+    const int sunR = std::max( 28, static_cast<int>( sceneH * 0.58f ) );
+    const int sunCY = horizonY - static_cast<int>( sunR * 0.05f );
 
-    // Sun outer glow (large, faint)
-    for( int r = sunRadius + 60; r > sunRadius; r -= 3 )
+    for( int dy = -sunR; dy <= sunR; dy++ )
     {
-        int alpha = static_cast<int>( 40 * ( 1.0f - static_cast<float>( r - sunRadius ) / 60.0f ) );
-        dc.SetBrush( *wxTRANSPARENT_BRUSH );
-        dc.SetPen( wxPen( wxColour( 255, 200, 100, alpha ), 2 ) );
-        dc.DrawCircle( centerX, sunCenterY, r );
-    }
+        const int y = sunCY + dy;
 
-    // Sun body - gradient from yellow center to orange/red edge
-    for( int r = sunRadius; r > 0; r -= 2 )
-    {
-        float sunRatio = static_cast<float>( r ) / static_cast<float>( sunRadius );
-        // Yellow center -> Orange -> Red/pink at edges
-        int sr = 255;
-        int sg = static_cast<int>( 220 - 140 * ( 1.0f - sunRatio ) );  // 220 at center -> 80 at edge
-        int sb = static_cast<int>( 80 * sunRatio );                    // 80 at center -> 0 at edge
-        dc.SetBrush( wxBrush( wxColour( sr, sg, sb ) ) );
-        dc.SetPen( *wxTRANSPARENT_PEN );
-        dc.DrawCircle( centerX, sunCenterY, r );
-    }
+        if( y < 0 || y >= horizonY )
+            continue;                       // clipped by the horizon, never below it
 
-    // Classic synthwave sun stripes (horizontal lines through the sun)
-    dc.SetPen( wxPen( wxColour( 13, 2, 33 ), 4 ) );  // Dark purple stripes
-    int numStripes = 6;
-    int stripeSpacing = sunRadius / ( numStripes + 1 );
-    for( int i = 1; i <= numStripes; i++ )
-    {
-        int stripeY = sunCenterY - sunRadius + i * stripeSpacing * 2;
-        // Only draw stripe if it's within the sun circle and above horizon
-        if( stripeY > sunCenterY - sunRadius && stripeY < horizonY )
+        const float d = static_cast<float>( dy + sunR ) / static_cast<float>( 2 * sunR );
+
+        // Slits: none across the top third, then progressively taller gaps.
+        if( d > 0.34f )
         {
-            // Calculate stripe width at this Y position
-            int dy = abs( stripeY - sunCenterY );
-            if( dy < sunRadius )
-            {
-                int halfWidth = static_cast<int>( sqrt( static_cast<float>( sunRadius * sunRadius - dy * dy ) ) );
-                dc.DrawLine( centerX - halfWidth, stripeY, centerX + halfWidth, stripeY );
-            }
+            const int period = std::max( 4, static_cast<int>( 16 - 10 * d ) );
+            const int gap = std::max( 1, static_cast<int>( 1 + 5 * ( d - 0.34f ) ) );
+
+            if( ( ( y - sunCY ) % period + period ) % period < gap )
+                continue;
         }
+
+        wxColour a, b;
+        float u;
+
+        if( d < 0.4f )       { a = GOLD;  b = AMBER;   u = d / 0.4f; }
+        else if( d < 0.72f ) { a = AMBER; b = CORAL;   u = ( d - 0.4f ) / 0.32f; }
+        else                 { a = CORAL; b = MAGENTA; u = ( d - 0.72f ) / 0.28f; }
+
+        const int halfW = static_cast<int>(
+                std::sqrt( static_cast<float>( sunR * sunR - dy * dy ) ) );
+
+        dc.SetPen( wxPen( wxColour(
+                static_cast<int>( a.Red()   + ( b.Red()   - a.Red()   ) * u ),
+                static_cast<int>( a.Green() + ( b.Green() - a.Green() ) * u ),
+                static_cast<int>( a.Blue()  + ( b.Blue()  - a.Blue()  ) * u ) ) ) );
+        dc.DrawLine( centerX - halfW, y, centerX + halfW, y );
     }
 
-    // =========================================================================
-    // GROUND / GRID AREA - Dark purple gradient below horizon
-    // =========================================================================
-    int groundHeight = std::max( 1, height - horizonY );  // Prevent division by zero
-    for( int y = horizonY; y < height; y++ )
+    // ------------------------------------------------------------- horizon
+    dc.SetPen( wxPen( MAGENTA, 3 ) );
+    dc.DrawLine( 0, horizonY - 1, width, horizonY - 1 );
+    dc.SetPen( wxPen( CYAN, 1 ) );
+    dc.DrawLine( 0, horizonY, width, horizonY );
+
+    // ---------------------------------------------------------------- grid
+    // Stops at the bottom of the band, so no control ever sits on a grid line.
+    const int gridH = std::max( 0, sceneH - horizonY );
+
+    if( gridH > 6 )
     {
-        float ratio = static_cast<float>( y - horizonY ) / static_cast<float>( groundHeight );
-        // Dark purple that gets darker toward the bottom
-        int r = static_cast<int>( 40 - 30 * ratio );   // 40 -> 10
-        int g = static_cast<int>( 10 - 8 * ratio );    // 10 -> 2
-        int b = static_cast<int>( 60 - 40 * ratio );   // 60 -> 20
-        dc.SetPen( wxPen( wxColour( r, g, b ) ) );
-        dc.DrawLine( 0, y, width, y );
-    }
-
-    // =========================================================================
-    // STATIC PERSPECTIVE GRID (no animation)
-    // =========================================================================
-
-    // Horizontal grid lines (static, with perspective spacing)
-    for( int i = 1; i <= 15; i++ )
-    {
-        float perspectiveFactor = static_cast<float>( i ) / 15.0f;
-        // Exponential spacing for better perspective effect
-        float expFactor = perspectiveFactor * perspectiveFactor;
-        int y = horizonY + static_cast<int>( ( height - horizonY ) * expFactor );
-
-        if( y < height )
+        // Receding horizontals: exponential spacing reads as distance.
+        for( int i = 1; i <= 9; i++ )
         {
-            // Lines fade with distance (stronger near viewer)
-            int alpha = static_cast<int>( 30 + 100 * expFactor );
-            dc.SetPen( wxPen( wxColour( 255, 41, 117, alpha ), 1 ) );  // Neon pink
+            const float f = static_cast<float>( i ) / 9.0f;
+            const int y = horizonY + static_cast<int>( gridH * f * f );
+
+            if( y >= horizonY + gridH )
+                break;
+
+            const int fade = static_cast<int>( 30 + 120 * ( 1.0f - f ) );
+            dc.SetPen( wxPen( wxColour( GRID_MAG.Red(), GRID_MAG.Green(),
+                                        GRID_MAG.Blue(), fade ), 1 ) );
             dc.DrawLine( 0, y, width, y );
         }
-    }
 
-    // Vertical grid lines (converging at horizon center)
-    int numVerticals = 20;
-    for( int i = -numVerticals / 2; i <= numVerticals / 2; i++ )
-    {
-        // Spacing at bottom of screen
-        int bottomX = centerX + i * ( width / numVerticals );
-        // All lines converge at center of horizon
-        int topX = centerX;
-
-        // Skip the center line (it would be a point)
-        if( i != 0 )
+        // Converging verticals, all meeting at the vanishing point.
+        for( int i = -10; i <= 10; i++ )
         {
-            int alpha = 50 - abs( i ) * 2;  // Fade toward edges
-            if( alpha > 10 )
-            {
-                dc.SetPen( wxPen( wxColour( 0, 255, 255, alpha ), 1 ) );  // Neon cyan
-                dc.DrawLine( topX, horizonY, bottomX, height );
-            }
-        }
-    }
+            if( i == 0 )
+                continue;
 
-    // =========================================================================
-    // HORIZON GLOW LINE
-    // =========================================================================
-    // Bright cyan/pink glow at the horizon
-    for( int i = 3; i >= 0; i-- )
-    {
-        int alpha = 40 + ( 3 - i ) * 30;
-        dc.SetPen( wxPen( wxColour( 255, 100, 200, alpha ), i + 1 ) );
-        dc.DrawLine( 0, horizonY + i, width, horizonY + i );
+            const int xBottom = centerX + i * ( width / 6 );
+            const int fade = std::max( 0, 90 - std::abs( i ) * 7 );
+
+            if( fade <= 8 )
+                continue;
+
+            dc.SetPen( wxPen( wxColour( CYAN.Red(), CYAN.Green(), CYAN.Blue(), fade ), 1 ) );
+            dc.DrawLine( centerX, horizonY, xBottom, horizonY + gridH );
+        }
+
+        // Fade the grid into the flat background rather than cutting it off.
+        for( int y = horizonY + gridH / 2; y < horizonY + gridH; y++ )
+        {
+            const float t = static_cast<float>( y - ( horizonY + gridH / 2 ) )
+                            / static_cast<float>( std::max( 1, gridH / 2 ) );
+            dc.SetPen( wxPen( wxColour( VOID_BG.Red(), VOID_BG.Green(), VOID_BG.Blue(),
+                                        static_cast<int>( 255 * t ) ) ) );
+            dc.DrawLine( 0, y, width, y );
+        }
     }
 }
 
@@ -417,8 +406,10 @@ void NEON_BUTTON::OnMouseUp( wxMouseEvent& aEvent )
 // ============================================================================
 
 DIALOG_ASK_GEMINI::DIALOG_ASK_GEMINI( SCH_EDIT_FRAME* aParent ) :
-        DIALOG_SHIM( aParent, wxID_ANY, wxT( "AI SCHEMATIC ASSISTANT" ), wxDefaultPosition,
-                     wxSize( 750, 700 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
+        // Sized for reading. Answers are the reason this dialog exists, and at the old
+        // 750x700 the fixed chrome left the response box about three lines tall.
+        DIALOG_SHIM( aParent, wxID_ANY, wxT( "AI Schematic Assistant" ), wxDefaultPosition,
+                     wxSize( 1000, 820 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
         m_parent( aParent ),
         m_animPhase( 0.0f ),
         m_scanlinePos( 0 )
@@ -427,7 +418,7 @@ DIALOG_ASK_GEMINI::DIALOG_ASK_GEMINI( SCH_EDIT_FRAME* aParent ) :
     m_requestToken = 0;
     m_queryInProgress = false;
 
-    SetSizeHints( wxSize( 600, 550 ), wxDefaultSize );
+    SetSizeHints( wxSize( 720, 620 ), wxDefaultSize );
     m_mainPanel = new SYNTHWAVE_PANEL( this );
 
     wxBoxSizer* dialogSizer = new wxBoxSizer( wxVERTICAL );
@@ -436,63 +427,72 @@ DIALOG_ASK_GEMINI::DIALOG_ASK_GEMINI( SCH_EDIT_FRAME* aParent ) :
 
     wxBoxSizer* mainSizer = new wxBoxSizer( wxVERTICAL );
 
-    m_titleLabel = new SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "AI SCHEMATIC ASSISTANT" ) );
-    wxFont titleFont = m_titleLabel->GetFont();
-    titleFont.SetPointSize( 18 );
-    titleFont.SetWeight( wxFONTWEIGHT_BOLD );
-    m_titleLabel->SetFont( titleFont );
-    m_titleLabel->SetForegroundColour( SYNTH_CYAN );
-    mainSizer->Add( m_titleLabel, 0, wxALL | wxALIGN_CENTER_HORIZONTAL, 15 );
+    const int MARGIN = 14;
 
-    m_descLabel = new SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "[ MULTI-MODEL VISION ENABLED ]" ) );
-    m_descLabel->SetForegroundColour( SYNTH_PINK );
-    mainSizer->Add( m_descLabel, 0, wxBOTTOM | wxALIGN_CENTER_HORIZONTAL, 10 );
+    // Reserve the decorative band at the top so no control is laid out over the scene.
+    // Must track the sceneH calculation in SYNTHWAVE_PANEL::OnPaint.
+    const int SCENE_BAND_H = 118;
+    mainSizer->AddSpacer( SCENE_BAND_H );
 
-    // Shared provider + context panels
+    // The window title bar already reads "AI Schematic Assistant", so the old 18pt
+    // in-panel heading and the "[ MULTI-MODEL VISION ENABLED ]" banner were repeating it
+    // and decorating. Between them they cost about 95px of height that the answer needed.
+    // They are kept as members but no longer take space in the layout.
+    m_titleLabel = nullptr;
+    m_descLabel = nullptr;
+
+    // --- settings strip: full width rather than centred, so the dropdowns are readable
     m_aiProviderPanel = new PANEL_AI_PROVIDER( m_mainPanel );
-    mainSizer->Add( m_aiProviderPanel, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, 8 );
+    mainSizer->Add( m_aiProviderPanel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, MARGIN );
 
     m_aiContextPanel = new PANEL_AI_CONTEXT( m_mainPanel );
-    mainSizer->Add( m_aiContextPanel, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, 10 );
+    mainSizer->Add( m_aiContextPanel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, MARGIN );
 
-    // Status indicator (new component)
+    // --- feedback: what the assistant is doing right now
     m_statusIndicator = new AI_STATUS_INDICATOR( m_mainPanel );
     m_statusIndicator->SetStatus( AI_STATUS_INDICATOR::READY );
-    mainSizer->Add( m_statusIndicator, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, 8 );
+    mainSizer->Add( m_statusIndicator, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, 10 );
 
-    // Progress bar (new component)
     m_progressBar = new AI_PROGRESS_BAR( m_mainPanel, AI_COLORS::NEON_CYAN );
     m_progressBar->SetProgress( 0 );
-    mainSizer->Add( m_progressBar, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
+    mainSizer->Add( m_progressBar, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, MARGIN );
 
-    // Quick action buttons
+    // --- one-click starting points. Tooltips because three verbs alone do not say what
+    //     they will actually ask.
     wxBoxSizer* quickSizer = new wxBoxSizer( wxHORIZONTAL );
     m_btnAnalyze = new NEON_BUTTON( m_mainPanel, wxID_ANY, wxT( "ANALYZE" ), SYNTH_PINK );
     m_btnSuggest = new NEON_BUTTON( m_mainPanel, wxID_ANY, wxT( "SUGGEST" ), SYNTH_CYAN );
     m_btnExplain = new NEON_BUTTON( m_mainPanel, wxID_ANY, wxT( "EXPLAIN" ), SYNTH_PURPLE );
-    quickSizer->Add( m_btnAnalyze, 1, wxALL | wxEXPAND, 5 );
-    quickSizer->Add( m_btnSuggest, 1, wxALL | wxEXPAND, 5 );
-    quickSizer->Add( m_btnExplain, 1, wxALL | wxEXPAND, 5 );
-    mainSizer->Add( quickSizer, 0, wxEXPAND | wxLEFT | wxRIGHT, 15 );
+    m_btnAnalyze->SetToolTip( wxT( "Review this schematic for problems and risks" ) );
+    m_btnSuggest->SetToolTip( wxT( "Suggest improvements to this design" ) );
+    m_btnExplain->SetToolTip( wxT( "Explain what this circuit does, block by block" ) );
+    quickSizer->Add( m_btnAnalyze, 1, wxRIGHT | wxEXPAND, 6 );
+    quickSizer->Add( m_btnSuggest, 1, wxRIGHT | wxEXPAND, 6 );
+    quickSizer->Add( m_btnExplain, 1, wxEXPAND );
+    mainSizer->Add( quickSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, MARGIN );
 
-    m_questionLabel = new SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "> INPUT QUERY:" ) );
+    // --- ask
+    m_questionLabel = new SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "YOUR QUESTION" ) );
     m_questionLabel->SetForegroundColour( SYNTH_YELLOW );
-    mainSizer->Add( m_questionLabel, 0, wxTOP | wxLEFT | wxRIGHT, 15 );
+    mainSizer->Add( m_questionLabel, 0, wxLEFT | wxRIGHT | wxTOP, MARGIN );
 
     m_questionInput = new wxTextCtrl( m_mainPanel, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                       wxSize( -1, 70 ), wxTE_MULTILINE | wxBORDER_SIMPLE );
     m_questionInput->SetBackgroundColour( wxColour( 15, 5, 30 ) );
     m_questionInput->SetForegroundColour( SYNTH_CYAN );
-    m_questionInput->SetHint( wxT( "Enter your query about the schematic..." ) );
-    mainSizer->Add( m_questionInput, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
+    m_questionInput->SetHint( wxT( "Ask about this schematic - Ctrl+Enter to send" ) );
+    // Grows a little with the dialog, but far less than the answer below it.
+    mainSizer->Add( m_questionInput, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, MARGIN );
 
-    m_askButton = new NEON_BUTTON( m_mainPanel, wxID_ANY, wxT( ">> TRANSMIT <<" ), SYNTH_PINK );
-    m_askButton->SetMinSize( wxSize( 200, 45 ) );
-    mainSizer->Add( m_askButton, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, 15 );
+    m_askButton = new NEON_BUTTON( m_mainPanel, wxID_ANY, wxT( "ASK" ), SYNTH_PINK );
+    m_askButton->SetMinSize( wxSize( 220, 44 ) );
+    m_askButton->SetToolTip( wxT( "Send the question with the schematic as context (Ctrl+Enter)" ) );
+    mainSizer->Add( m_askButton, 0, wxALIGN_CENTER_HORIZONTAL | wxTOP, 10 );
 
-    m_responseLabel = new SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "> AI RESPONSE:" ) );
+    // --- answer: the primary content, so it takes the lion's share of the height
+    m_responseLabel = new SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "ANSWER" ) );
     m_responseLabel->SetForegroundColour( SYNTH_YELLOW );
-    mainSizer->Add( m_responseLabel, 0, wxLEFT | wxRIGHT, 15 );
+    mainSizer->Add( m_responseLabel, 0, wxLEFT | wxRIGHT | wxTOP, MARGIN );
 
     m_responseOutput = new wxTextCtrl( m_mainPanel, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                        wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY | wxBORDER_SIMPLE );
@@ -500,15 +500,20 @@ DIALOG_ASK_GEMINI::DIALOG_ASK_GEMINI( SCH_EDIT_FRAME* aParent ) :
     m_responseOutput->SetForegroundColour( wxColour( 0, 255, 180 ) );
     wxFont monoFont( 10, wxFONTFAMILY_TELETYPE, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL );
     m_responseOutput->SetFont( monoFont );
-    mainSizer->Add( m_responseOutput, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
+    // Proportion 4 against the question's 1: you read far more than you type, and the
+    // answer is what the dialog is for.
+    mainSizer->Add( m_responseOutput, 4, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, MARGIN );
 
-    // Response actions
+    // --- action bar. Actions on the answer sit left, the way out sits right, which is
+    //     where a dialog's dismissing button is conventionally looked for.
     wxBoxSizer* respActionsSizer = new wxBoxSizer( wxHORIZONTAL );
-    NEON_BUTTON* copyRespBtn = new NEON_BUTTON( m_mainPanel, wxID_ANY, wxT( "COPY RESPONSE" ), SYNTH_CYAN );
+    NEON_BUTTON* copyRespBtn = new NEON_BUTTON( m_mainPanel, wxID_ANY, wxT( "COPY" ), SYNTH_CYAN );
     NEON_BUTTON* clearBtn = new NEON_BUTTON( m_mainPanel, wxID_ANY, wxT( "CLEAR" ), SYNTH_YELLOW );
-    respActionsSizer->Add( copyRespBtn, 1, wxALL | wxEXPAND, 5 );
-    respActionsSizer->Add( clearBtn, 1, wxALL | wxEXPAND, 5 );
-    mainSizer->Add( respActionsSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 10 );
+    copyRespBtn->SetToolTip( wxT( "Copy the answer to the clipboard" ) );
+    clearBtn->SetToolTip( wxT( "Clear the question and the answer" ) );
+    respActionsSizer->Add( copyRespBtn, 0, wxRIGHT | wxEXPAND, 6 );
+    respActionsSizer->Add( clearBtn, 0, wxEXPAND );
+    respActionsSizer->AddStretchSpacer();
 
     copyRespBtn->Bind( wxEVT_BUTTON, [this]( wxCommandEvent& )
     {
@@ -536,8 +541,24 @@ DIALOG_ASK_GEMINI::DIALOG_ASK_GEMINI( SCH_EDIT_FRAME* aParent ) :
         m_progressBar->SetProgress( 0 );
     } );
 
-    m_closeButton = new NEON_BUTTON( m_mainPanel, wxID_CLOSE, wxT( "DISCONNECT" ), SYNTH_PURPLE );
-    mainSizer->Add( m_closeButton, 0, wxALIGN_CENTER_HORIZONTAL | wxBOTTOM, 15 );
+    // "DISCONNECT" implied severing something; nothing is connected. It closes the window.
+    m_closeButton = new NEON_BUTTON( m_mainPanel, wxID_CLOSE, wxT( "CLOSE" ), SYNTH_PURPLE );
+    respActionsSizer->Add( m_closeButton, 0, wxEXPAND );
+    mainSizer->Add( respActionsSizer, 0, wxEXPAND | wxALL, MARGIN );
+
+    // Ctrl+Enter sends, matching every other composer the user already knows. Without it
+    // the only way to ask is a mouse trip to a button below the box you are typing in.
+    m_questionInput->Bind( wxEVT_KEY_DOWN, [this]( wxKeyEvent& aEvent )
+    {
+        if( aEvent.GetKeyCode() == WXK_RETURN && aEvent.ControlDown() )
+        {
+            wxCommandEvent evt( wxEVT_BUTTON, m_askButton->GetId() );
+            OnAskButtonClick( evt );
+            return;
+        }
+
+        aEvent.Skip();
+    } );
 
     m_mainPanel->SetSizer( mainSizer );
     Layout();

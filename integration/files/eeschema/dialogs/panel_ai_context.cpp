@@ -9,6 +9,10 @@ PANEL_AI_CONTEXT::PANEL_AI_CONTEXT( wxWindow* aParent, AI_CONTEXT::SCOPE aDefaul
         m_scopeChoice( nullptr ),
         m_scopeLabel( nullptr )
 {
+    // Without this the panel keeps the default light system background and shows up as a
+    // white strip across an otherwise dark dialog.
+    SetBackgroundColour( AI_COLORS::BG_DARK );
+
     wxBoxSizer* rowSizer = new wxBoxSizer( wxHORIZONTAL );
 
     m_scopeLabel = new AI_TRANSPARENT_LABEL( this, wxID_ANY, wxT( "CONTEXT:" ) );

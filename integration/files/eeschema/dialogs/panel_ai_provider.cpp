@@ -195,6 +195,10 @@ PANEL_AI_PROVIDER::PANEL_AI_PROVIDER( wxWindow* aParent, const wxColour& aGlowCo
         m_settingsButton( nullptr ),
         m_glowColor( aGlowColor )
 {
+    // Without this the panel keeps the default light system background and shows up as a
+    // white strip across an otherwise dark dialog.
+    SetBackgroundColour( AI_COLORS::BG_DARK );
+
     wxBoxSizer* rowSizer = new wxBoxSizer( wxHORIZONTAL );
 
     m_providerLabel = new AI_TRANSPARENT_LABEL( this, wxID_ANY, wxT( "PROVIDER:" ) );
