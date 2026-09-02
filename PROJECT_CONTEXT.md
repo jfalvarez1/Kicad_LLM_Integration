@@ -127,6 +127,32 @@ failures — see [docs/local-model-validation.md](docs/local-model-validation.md
 
 ---
 
+## 5a. Dialog UI
+
+All five dialogs share `AI_GLOW_PANEL` from `ai_ui_components.h`. It paints the synthwave
+scene into a band across the top and leaves everything below it a single flat colour, and
+`AI_GLOW_PANEL::SceneBandHeight()` is the height each dialog reserves before laying
+anything out. Two rules follow from that, and both were learned the hard way:
+
+- **Do not lay controls over the band.** Scenery behind opaque widgets half-hides the art
+  and drops labels onto grid lines. Reserve the band, then start the layout.
+- **Labels paint their own background.** The synth labels used to be
+  `wxTRANSPARENT_WINDOW` drawing no background, which only composites if the parent
+  repaints underneath first. That is timing-dependent: the same label rendered in the Ask
+  dialog and was invisible in the BOM Optimizer, taking the title and the
+  PROVIDER/MODEL captions with it. They fill `AI_COLORS::BG_DARK` now, which is exactly
+  the panel's flat colour.
+
+There used to be five near-identical copies of that panel, one per dialog. If a sixth
+dialog is added, use the shared one.
+
+Layout follows one principle: the AI's output is the primary artefact, so it gets the
+space. Every read-only output box has a non-zero sizer proportion and every dialog is
+resizable — `m_issuesOutput` in the design review was pinned at 150px with proportion 0,
+so enlarging the window grew the checklist above it and did nothing for the findings.
+
+---
+
 ## 6. Verification
 
 `tools/verify_integration.py` runs without a compiler and checks that every `.cpp` named in

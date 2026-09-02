@@ -340,7 +340,10 @@ DIALOG_DESIGN_REVIEW::DIALOG_DESIGN_REVIEW( SCH_EDIT_FRAME* aParent ) :
     m_issuesOutput->SetForegroundColour( wxColour( 0, 255, 180 ) );
     wxFont monoFont( 9, wxFONTFAMILY_TELETYPE, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL );
     m_issuesOutput->SetFont( monoFont );
-    mainSizer->Add( m_issuesOutput, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
+    // Proportion 1, not 0. At 0 the findings stayed pinned to 150px however large the
+    // dialog was made, while the checklist above it took all the new space - so enlarging
+    // the window did nothing for the text you actually came to read.
+    mainSizer->Add( m_issuesOutput, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
 
     // Bottom buttons
     wxBoxSizer* btnSizer = new wxBoxSizer( wxHORIZONTAL );
