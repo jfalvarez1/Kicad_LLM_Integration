@@ -1,70 +1,52 @@
-# KiCad LLM Integration — Project Context
+# Architecture and maintenance notes
 
-**Last updated:** 2026-08-31 (Session 7: KiCad 10 rebase, patch-set architecture, Claude + local models)
-**Repository:** [jfalvarez1/Kicad_LLM_Integration](https://github.com/jfalvarez1/Kicad_LLM_Integration)
-**Targets:** KiCad **10.0.6** (was 9.0)
-**Status:** Rebased onto KiCad 10; not yet compiled (no toolchain installed on the dev box — see §6)
+Developer-facing detail. For using the thing, see [README.md](README.md).
 
----
-
-## 1. What this is
-
-A native C++ fork of KiCad's schematic editor (Eeschema) with an LLM assistant built into
-the binary — not a Python plugin. Five AI dialogs plus a "synthwave" neon theme.
-
-| Feature | Menu entry |
-| --- | --- |
-| Context-aware chat about the schematic | Tools ▸ AI Assistant… |
-| Documentation / block-diagram generation | Tools ▸ AI Documentation Generator… |
-| BOM consolidation, cost and availability | Tools ▸ AI BOM Optimizer… |
-| Power rail and thermal estimates | Tools ▸ AI Power Analysis… |
-| Automated design-review checklist | Tools ▸ AI Design Review… |
-
-Providers: **Claude** (Anthropic), Gemini, OpenAI, and **Ollama** for fully offline use.
+**Targets:** KiCad **10.0.6**
+**Status:** builds, links and runs; all five AI dialogs live in the Tools menu
 
 ---
 
-## 2. Architecture — patch set, not overlay
+## 1. Why a patch set
 
-The old `src_overlay/` held whole-file copies of KiCad 9 sources. Restoring them over a
-newer KiCad silently reverted upstream work — measured at **+2,917 / −1,126 lines** of
-KiCad 9→10 changes that a blind copy would have destroyed. The actual fork is far smaller,
-so it is now stored as additive files plus a patch series:
+The fork used to keep whole-file copies of KiCad 9 sources and paste them over the tree.
+Measured against 10.0.6, doing that would have silently reverted **+2,917 / −1,126 lines**
+of upstream KiCad work — the copies were nine months stale.
+
+The actual fork is tiny. Diffed against the exact KiCad commit it was built from, it is
+**+231 / −6 lines**. So it is stored as additive files plus a patch series:
 
 ```
 integration/
-  KICAD_VERSION      the KiCad tag this fork targets (currently 10.0.6)
-  files/             31 additive sources that do not exist upstream — copied verbatim
-  patches/           11 patches, +232/−6 lines total — everything we change in KiCad itself
+  KICAD_VERSION      KiCad tag this targets (10.0.6)
+  files/             31 sources that do not exist upstream - copied verbatim
+  patches/           12 patches, +231/-6 lines - everything changed inside KiCad
     BASE             the KiCad commit the patches were generated against
 tools/
-  bootstrap.py       clone KiCad at KICAD_VERSION, then apply the integration
-  apply_integration.py   files/ + patches/ -> kicad-source/   (--check for a dry run)
-  make_patches.py    the reverse: capture kicad-source/ edits back into integration/
-  verify_integration.py  static consistency checks (see §5)
-kicad-source/        NOT in git — a build input, cloned by bootstrap.py
-legacy/              one-shot patch scripts from the KiCad 9 era, kept for reference only
+  bootstrap.py            clone KiCad at KICAD_VERSION, then apply
+  apply_integration.py    files/ + patches/ -> kicad-source/   (--check for a dry run)
+  make_patches.py         the reverse: capture kicad-source/ edits back
+  verify_integration.py   static consistency checks, no compiler needed
+  build_kicad.sh          configure + build (MSYS2 UCRT64)
+  install_msys2_deps.sh   the dependency list KiCad 10 actually needs
+kicad-source/        NOT in git - a build input, cloned on demand
 ```
 
-**The entire fork is 232 added lines across 11 KiCad files.** Everything else is additive.
-
-### Workflow
+## 2. Workflow
 
 ```powershell
-python tools\bootstrap.py            # first time: clone KiCad 10.0.6 + apply
+python tools\bootstrap.py            # first time
 # ... edit inside kicad-source/ ...
-python tools\make_patches.py         # capture your edits back into integration/
-python tools\verify_integration.py   # sanity check
-git add integration && git commit
+python tools\make_patches.py         # capture edits back into integration/
+python tools\verify_integration.py
 ```
 
 `bootstrap.py --reset` discards local KiCad edits and re-applies from scratch.
 
 ### Rebasing onto a newer KiCad
 
-1. Bump `integration/KICAD_VERSION`, delete `kicad-source/`, run `tools\bootstrap.py`.
-2. Whatever fails to apply is reported per patch; fix those files by hand in
-   `kicad-source/`, then `make_patches.py` to re-capture.
+Bump `integration/KICAD_VERSION`, delete `kicad-source/`, run `bootstrap.py`. Patches that
+no longer apply are reported by name; fix those by hand, then `make_patches.py`.
 
 ---
 
@@ -77,97 +59,104 @@ git add integration && git commit
 | `eeschema/menubar.cpp` | +8 | Tools-menu entries |
 | `eeschema/CMakeLists.txt` | +19 | compile `ai/` and the AI dialogs |
 | `common/CMakeLists.txt` | +2 | compile the synthwave widgets |
+| `eeschema/navlib/CMakeLists.txt` | +1 | link `kicommon` (see below) |
 | `common/properties/pg_cell_renderer.{h,cpp}` | +77 | dark property-grid cells on Windows |
 | `eeschema/sch_edit_frame.cpp` | +12 | one call into the theme module, plus the title |
 | `eeschema/widgets/panel_sch_selection_filter.cpp` | +6 | tint the filter panel |
 
-> **The CMake wiring was missing entirely from the old `src_overlay/`.** `backup_changes.py`
-> listed both CMakeLists files but neither was ever copied, so a fresh clone could not build:
-> none of the AI sources were registered. That is fixed and now covered by
-> `verify_integration.py`.
+The ~107-line synthwave block that used to be inlined in `sch_edit_frame.cpp` now lives in
+`common/widgets/synthwave_theme.cpp`, cutting that file's patch to a single call.
 
-### KiCad 9 → 10 API drift that had to be handled
+---
+
+## 4. KiCad 9 → 10 changes that had to be handled
 
 | KiCad 9 | KiCad 10 |
 | --- | --- |
-| `m_mainToolBar` | `m_tbTopMain` |
-| `m_optionsToolBar` | `m_tbLeft` |
-| `m_drawToolBar` | `m_tbRight` |
-| — | `m_tbTopAux` (new) |
+| `m_mainToolBar` / `m_optionsToolBar` / `m_drawToolBar` | `m_tbTopMain` / `m_tbLeft` / `m_tbRight` |
 | `m_selectionFilterPanel` on `SCH_EDIT_FRAME` | moved to `SCH_BASE_FRAME` |
-| `GetValue( bool, path, bool )` | gained a 4th `aVariantName` arg (defaulted — calls still compile) |
-| `PG_CELL_RENDERER::Render` colour-swatch block | restructured under `if( !color.m_text )` |
+| `SCH_EDIT_FRAME::PrintPage( cfg )` | removed — use `SCH_PRINTOUT::PrintPage( screen, dc, false )` |
+| `SCH_SYMBOL::GetValue( bool, path, bool )` | gained a defaulted `aVariantName` argument |
+| `PG_CELL_RENDERER::Render` swatch block | restructured under `if( !color.m_text )` |
 
-The ~107-line inline synthwave block that used to live in `sch_edit_frame.cpp` was
-extracted into `common/widgets/synthwave_theme.cpp`, reducing that file's patch to a
-single call. `PG_CELL_RENDERER`'s palette accessors are now thin forwarders to
-`SYNTHWAVE::` so existing call sites keep working.
+Two link-level issues are worth knowing about:
 
----
-
-## 4. AI providers
-
-`eeschema/ai/` — `AI_PROVIDER` interface, `AI_PROVIDER_MANAGER` singleton, four backends.
-Settings persist to `ai_providers.ini` in the user config dir.
-
-### Claude (`ai_provider_claude.cpp`)
-
-- Models: `claude-opus-5` (default), `claude-sonnet-5`, `claude-opus-4-8`,
-  `claude-haiku-4-5`, `claude-fable-5`.
-- Sends `thinking: {type: "adaptive"}` and `output_config: {effort: "high"}` for
-  current-generation models.
-- **Never sends `temperature` or `budget_tokens`** — both were removed and now return
-  HTTP 400 on these models. `m_config.temperature` is retained only for the settings UI.
-- Handles `stop_reason: "refusal"` (arrives as HTTP 200) and `max_tokens` truncation.
-- API key falls back to the `ANTHROPIC_API_KEY` environment variable.
-- `AI_PROVIDER_MANAGER::LoadSettings` rewrites retired model IDs (e.g. the old
-  `claude-sonnet-4-20250514` this fork used to ship) to the current default, so an
-  existing `ai_providers.ini` does not 404 every request.
-
-### Ollama — offline (`ai_provider_ollama.cpp`)
-
-- Default model `qwen3-vl:32b`: vision + step-by-step STEM reasoning, ~21 GB, fits a
-  32 GB card entirely in VRAM. Verified running under Ollama 0.24.0.
-- Installed models are read live from `/api/tags`; the hardcoded list is only a fallback
-  for when the daemon is down.
-- Vision detection now recognises `-vl`, `gemma3` and `minicpm-v` alongside llava.
+- **`SYNTHWAVE::` must be exported.** The implementation compiles into the `kicommon`
+  shared library while `pg_cell_renderer.cpp` lives in the static `libcommon`, so every
+  declaration carries `KICOMMON_API`, matching how KiCad exports its own free functions in
+  `include/widgets/ui_common.h`. Without it the module does not link.
+- **`eeschema_navlib` has a missing dependency in stock KiCad 10.0.6.** It calls
+  `SafeNavlibInit()` and `NavlibDriverCrashed()` but does not link `kicommon`, where
+  `common/navlib_safe_init.cpp` defines them. Patch 0005 adds it. Not something this fork
+  introduced — the header already declares both `KICOMMON_API`.
 
 ---
 
-## 5. Verification
+## 5. AI providers
 
-`tools/verify_integration.py` runs without a compiler and checks:
+`eeschema/ai/` — an `AI_PROVIDER` interface, an `AI_PROVIDER_MANAGER` singleton, four
+backends. Settings persist to `ai_providers.ini` in the user config directory; the
+provider and model dropdowns write to it, so it should not need hand-editing.
 
-1. every `.cpp` named in a CMakeLists exists on disk;
-2. every additive `.cpp` we ship is compiled by some CMakeLists;
-3. each `SCH_ACTIONS` member is declared, defined, and reachable from a menu;
-4. each `SCH_EDITOR_CONTROL` handler is declared, defined and registered via `Go()`;
-5. every `SYNTHWAVE::` symbol used is declared and defined;
-6. each `DIALOG_*` used has its header included at the call site.
+### Claude
 
-Currently reports **no problems**.
+Defaults to `claude-opus-5`; `claude-sonnet-5`, `claude-opus-4-8`, `claude-haiku-4-5` and
+`claude-fable-5` are selectable. Sends adaptive thinking and an effort setting, and
+**never sends `temperature` or `budget_tokens`** — both were removed on current models and
+now return HTTP 400. Handles `stop_reason: "refusal"`, which arrives as HTTP 200. Reads
+`ANTHROPIC_API_KEY` when no key is configured. `LoadSettings` rewrites retired model IDs,
+so an old `ai_providers.ini` does not 404 every request.
+
+### Ollama
+
+Installed models are read live from `/api/tags`. Vision is inferred from the model name
+(`-vl`, `llava`, `gemma3`, `minicpm-v`), which also means selecting a text-only model makes
+the dialogs fall back to text context automatically.
+
+Default is `qwen3-vl:8b` rather than the 32b deliberately: a desktop session commonly holds
+15–18 GB of VRAM, and Ollama responds to a model that does not fit by silently splitting it
+across CPU and GPU rather than failing — measured at 143 tok/s resident versus minutes per
+answer once split.
+
+### Prompting
+
+`AI_CONTEXT::EngineeringPreamble()` is shared by all five dialogs. It requires the
+governing equation, substituted numbers with units, a sanity check, and an explicit "cannot
+be determined from what you were shown" instead of a guess. Written against measured
+failures — see [docs/local-model-validation.md](docs/local-model-validation.md).
 
 ---
 
-## 6. Known gaps / next steps
+## 6. Verification
 
-1. **Not yet compiled.** The dev box has Visual Studio 2022, CMake and Ninja, but MSYS2 is
-   a bare install (zero packages in `ucrt64`), so there is no wxWidgets/OCC/ngspice yet.
-   A full KiCad build needs that dependency set installed first. The patches apply cleanly
-   and pass static verification; actual compilation is unproven.
-2. The five dialogs (~300 KB of C++) were written against KiCad 9. The symbol/context APIs
-   they use were checked against KiCad 10 and survive, but only a real build will confirm
-   the rest.
-3. `DIALOG_ASK_GEMINI` still carries its Gemini-era class and file name even though it is
-   provider-neutral. The user-facing action was renamed to `aiAssistant`; the class rename
-   is deferred to avoid churn in a 45 KB file.
-4. EE domain knowledge (local RAG over datasheets / textbooks, plus an optional LoRA for
-   style) is planned but not started — see the separate plan.
+`tools/verify_integration.py` runs without a compiler and checks that every `.cpp` named in
+a CMakeLists exists, that every source shipped is compiled by some CMakeLists, that each
+`SCH_ACTIONS` member is declared, defined and reachable from a menu, that each handler is
+registered via `Go()`, that every `SYNTHWAVE::`-style symbol resolves, and that each
+`DIALOG_*` used has its header included at the call site.
+
+`tools/check_secrets.py` runs as a pre-commit hook and blocks API keys and private keys.
+Install it in a fresh clone with `python tools/install_hooks.py`.
 
 ---
 
-## 7. Dev machine
+## 7. Known gaps
 
-RTX 5090 (32 GB VRAM), Ryzen 9800X3D (8c/16t), **31 GB system RAM**, Windows 11.
-KiCad 10.0 and 9.0 both installed. The 31 GB of system RAM is the binding constraint:
-keep local models fully in VRAM and cap build parallelism around `-j6`.
+1. **Only `eeschema` is built.** `tools/build_kicad.sh --target eeschema` is what is
+   exercised; a full KiCad build and `cmake --install` have not been run. Running from the
+   build tree needs `libkigal.dll` and `libkiapi.dll` on PATH, which `run_eeschema.bat`
+   handles.
+2. **`DIALOG_ASK_GEMINI` still carries its Gemini-era class and file name** even though it
+   is provider-neutral. The user-facing action was renamed to `aiAssistant`; the class
+   rename is deferred to avoid churn across a 45 KB file.
+3. **The LoRA is unproven.** The pipeline works and the dataset builds, but no training run
+   has been done, so whether it beats retrieval alone is an open question — see
+   `tools/lora/README.md`.
+
+---
+
+## 8. Development machine notes
+
+RTX 5090 (32 GB VRAM), Ryzen 9800X3D, 31 GB system RAM, Windows 11, MSYS2 UCRT64 with
+GCC 16.1. The 31 GB of system RAM is the binding constraint on build parallelism — `-j6`
+rather than `-j16`, or KiCad's translation units drive the machine into swap.
