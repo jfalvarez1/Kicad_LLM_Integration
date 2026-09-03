@@ -366,7 +366,15 @@ public:
     AI_TRANSPARENT_LABEL( wxWindow* parent, wxWindowID id, const wxString& label,
                           const wxPoint& pos = wxDefaultPosition,
                           const wxSize& size = wxDefaultSize )
-        : wxWindow( parent, id, pos, size, wxTRANSPARENT_WINDOW ),
+        // Not wxTRANSPARENT_WINDOW. This label paints an opaque AI_COLORS::BG_DARK
+        // surface of its own, which is the exact colour AI_GLOW_PANEL fills its content
+        // area with, so transparency buys nothing visible - and it costs correctness. On
+        // MSW that style sets WS_EX_TRANSPARENT, whose paint ordering relative to a
+        // parent that repaints on a 50 ms animation timer is not dependable: roughly
+        // half of a set of captures came back with every heading in the dialog missing,
+        // on screen as well as through PrintWindow. Opaque children do not have that
+        // problem.
+        : wxWindow( parent, id, pos, size ),
           m_label( label ), m_foreground( AI_COLORS::TEXT_PRIMARY )
     {
         m_font = parent->GetFont();

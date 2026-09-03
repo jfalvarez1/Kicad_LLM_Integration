@@ -180,7 +180,10 @@ class PWR_SYNTH_LABEL : public wxWindow
 public:
     PWR_SYNTH_LABEL( wxWindow* parent, wxWindowID id, const wxString& label,
                      const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxDefaultSize )
-        : wxWindow( parent, id, pos, size, wxTRANSPARENT_WINDOW ),
+        // Opaque on purpose - see AI_TRANSPARENT_LABEL in ai_ui_components.h. This paints
+        // its own BG_DARK surface, so wxTRANSPARENT_WINDOW ("do not erase my background")
+        // contradicts it and made these headings drop out of about half of all paints.
+        : wxWindow( parent, id, pos, size ),
           m_label( label ), m_foreground( *wxWHITE )
     {
         m_font = parent->GetFont();

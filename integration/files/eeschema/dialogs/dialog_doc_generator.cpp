@@ -73,7 +73,8 @@ class DOC_SYNTH_LABEL : public wxWindow
 public:
     DOC_SYNTH_LABEL( wxWindow* parent, wxWindowID id, const wxString& label,
                      const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxDefaultSize )
-        : wxWindow( parent, id, pos, size, wxTRANSPARENT_WINDOW ),
+        // Opaque on purpose - see AI_TRANSPARENT_LABEL in ai_ui_components.h.
+        : wxWindow( parent, id, pos, size ),
           m_label( label ), m_foreground( *wxWHITE )
     {
         m_font = parent->GetFont();
@@ -125,7 +126,8 @@ class DOC_SYNTH_CHECKBOX : public wxWindow
 public:
     DOC_SYNTH_CHECKBOX( wxWindow* parent, wxWindowID id, const wxString& label,
                         const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxDefaultSize )
-        : wxWindow( parent, id, pos, size, wxTRANSPARENT_WINDOW ),
+        // Opaque on purpose - see AI_TRANSPARENT_LABEL in ai_ui_components.h.
+        : wxWindow( parent, id, pos, size ),
           m_label( label ), m_checked( false ), m_foreground( wxColour( 0, 255, 255 ) )
     {
         m_font = parent->GetFont();

@@ -178,7 +178,8 @@ class REV_SYNTH_LABEL : public wxWindow
 public:
     REV_SYNTH_LABEL( wxWindow* parent, wxWindowID id, const wxString& label,
                      const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxDefaultSize )
-        : wxWindow( parent, id, pos, size, wxTRANSPARENT_WINDOW ),
+        // Opaque on purpose - see AI_TRANSPARENT_LABEL in ai_ui_components.h.
+        : wxWindow( parent, id, pos, size ),
           m_label( label ), m_foreground( *wxWHITE )
     {
         m_font = parent->GetFont();

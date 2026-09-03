@@ -67,7 +67,8 @@ const wxColour DIALOG_ASK_GEMINI::SYNTH_TEXT( 255, 255, 255 );
 
 SYNTH_LABEL::SYNTH_LABEL( wxWindow* aParent, wxWindowID aId, const wxString& aLabel,
                           const wxPoint& aPos, const wxSize& aSize, long aStyle ) :
-        wxWindow( aParent, aId, aPos, aSize, wxTRANSPARENT_WINDOW | aStyle ),
+        // Opaque on purpose - see AI_TRANSPARENT_LABEL in ai_ui_components.h.
+        wxWindow( aParent, aId, aPos, aSize, aStyle ),
         m_label( aLabel ),
         m_foregroundColour( *wxWHITE )
 {
