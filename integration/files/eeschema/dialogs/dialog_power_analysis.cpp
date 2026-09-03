@@ -726,8 +726,30 @@ wxString DIALOG_POWER_ANALYSIS::AnalyzePower( const wxString& aPowerData )
                wxT( "Go to Tools > AI Assistant and click CONFIG to set up your API key." );
     }
 
-    wxString prompt = AI_CONTEXT::GroundingRules() + wxT( "You are an expert power electronics engineer. " )
-                      wxT( "Analyze the power distribution of this schematic.\n\n" );
+    wxString prompt = AI_CONTEXT::GroundingRules()
+                      + wxT( "You are an expert power electronics engineer reviewing the "
+                             "power distribution of a schematic.\n\n" )
+                        wxT( "WHAT YOU HAVE: rail names, the nets they reach, the "
+                             "components on them with their values and footprints, and a "
+                             "picture of the drawing.\n" )
+                        wxT( "WHAT YOU DO NOT HAVE: datasheets, operating conditions, "
+                             "clock rates, duty cycles or supply-current figures for any "
+                             "part. You therefore cannot calculate the current a rail "
+                             "draws, and must not try to derive one.\n\n" )
+                        wxT( "The rail structure below has ALREADY BEEN COMPUTED from the "
+                             "schematic's connection graph. It is exact. Do not recompute "
+                             "it, do not contradict it, and do not work out which parts "
+                             "are on which rail - that is settled.\n\n" )
+                        wxT( "Your job is judgement, not enumeration:\n" )
+                        wxT( "- Say which of the listed findings matters most, and why it "
+                             "would actually bite in this circuit.\n" )
+                        wxT( "- Add anything the structural checks cannot see: a "
+                             "regulator that needs a specific capacitor its datasheet "
+                             "demands, a rail whose expected voltage looks wrong for the "
+                             "parts on it, a decoupling arrangement that is present but "
+                             "inadequate.\n" )
+                        wxT( "- Be brief. A short answer that names the one real problem "
+                             "beats a long one that restates the table.\n\n" );
 
     prompt += aPowerData;
 
@@ -740,7 +762,7 @@ wxString DIALOG_POWER_ANALYSIS::AnalyzePower( const wxString& aPowerData )
               wxT( "    {\n" )
               wxT( "      \"rail_name\": \"3V3\",\n" )
               wxT( "      \"expected_voltage\": \"3.3V\",\n" )
-              wxT( "      \"estimated_current_ma\": 120.0,\n" )
+              wxT( "      \"estimated_current_ma\": null,\n" )
               wxT( "      \"status\": \"review\",\n" )
               wxT( "      \"notes\": \"...\"\n" )
               wxT( "    }\n" )
@@ -752,6 +774,16 @@ wxString DIALOG_POWER_ANALYSIS::AnalyzePower( const wxString& aPowerData )
               wxT( "Rules:\n" )
               wxT( "- status must be one of: pass, fail, review.\n" )
               wxT( "- rail_name must match a rail name from the provided data (exactly).\n" )
+              // The old prompt showed a worked number here and asked for one per rail.
+              // With no datasheet or operating point to work from there is nothing to
+              // compute it from, and the model would reason itself in circles trying:
+              // measured, it spent an entire 24576-token budget on internal reasoning and
+              // never emitted a single character of JSON. Permission to answer null is
+              // what lets it finish.
+              wxT( "- estimated_current_ma must be null unless the schematic itself states "
+                   "a current. Do not estimate, guess or infer one. Say in notes what "
+                   "would be needed to determine it.\n" )
+              wxT( "- Cover each rail once. Do not iterate or re-check your own working.\n" )
               wxT( "- If uncertain, set status=review and explain in notes.\n" )
               wxT( "- If no issues, return an empty issues_found array.\n" );
 
@@ -828,6 +860,20 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
     PopulateComponentList();
     CalculatePowerEstimates();
 
+    // Compute the structure first, and show it before any model is consulted.
+    //
+    // Rail membership, sources and missing decoupling are graph problems with exact
+    // answers. Asking a language model for them was both slower and unreliable - it had
+    // no connectivity in its prompt at all, and spent whole token budgets reasoning
+    // toward an answer it could not reach. Now the facts are on screen whether or not a
+    // provider is configured, reachable, or in the mood.
+    const AI_CONTEXT::SCOPE scope =
+            m_aiContextPanel ? m_aiContextPanel->GetScope() : AI_CONTEXT::SCOPE::HIERARCHY;
+
+    m_lastStructure = POWER_ANALYZER::Analyze( m_parent, scope );
+    m_analysisOutput->SetValue( POWER_ANALYZER::FormatReport( m_lastStructure ) );
+    wxYield();
+
     AI_PROVIDER_MANAGER& manager = AI_PROVIDER_MANAGER::Instance();
     auto provider = manager.GetCurrentProvider();
 
@@ -847,17 +893,52 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
         if( m_aiContextPanel )
             m_aiContextPanel->SetControlsEnabled( true );
 
-        m_analysisOutput->SetValue( wxT( "ERROR: No AI provider configured.\n\nPlease configure an AI provider in the AI Assistant dialog first." ) );
-        m_statusIndicator->SetStatus( AI_STATUS_INDICATOR::ERROR_STATUS, wxT( "NO PROVIDER" ) );
+        // Not an error any more. The structural analysis above is already on screen and
+        // is the substance of this dialog; a provider only adds commentary on top.
+        m_analysisOutput->AppendText(
+                wxT( "\n---\n"
+                     "No AI provider is configured, so there is no commentary on these "
+                     "findings. The analysis above needed none - it is computed from the "
+                     "schematic. Set a provider under CONFIG if you want them "
+                     "prioritised and explained.\n" ) );
+        m_statusIndicator->SetStatus( AI_STATUS_INDICATOR::SUCCESS, wxT( "ANALYSIS COMPLETE" ) );
         m_progressBarNew->SetIndeterminate( false );
-        m_progressBarNew->SetProgress( 0 );
-        m_progressGauge->SetValue( 0 );
+        m_progressBarNew->SetProgress( 100 );
+        m_progressGauge->SetValue( 100 );
+        m_statusLabel->SetLabel( wxT( "Analysis complete (no AI commentary)" ) );
         return;
     }
 
-    wxString prompt = AI_CONTEXT::GroundingRules() + wxT( "You are an expert power electronics engineer. " )
-                      wxT( "Analyze the power distribution of this schematic.\n\n" );
+    wxString prompt = AI_CONTEXT::GroundingRules()
+                      + wxT( "You are an expert power electronics engineer reviewing the "
+                             "power distribution of a schematic.\n\n" )
+                        wxT( "WHAT YOU HAVE: rail names, the nets they reach, the "
+                             "components on them with their values and footprints, and a "
+                             "picture of the drawing.\n" )
+                        wxT( "WHAT YOU DO NOT HAVE: datasheets, operating conditions, "
+                             "clock rates, duty cycles or supply-current figures for any "
+                             "part. You therefore cannot calculate the current a rail "
+                             "draws, and must not try to derive one.\n\n" )
+                        wxT( "The rail structure below has ALREADY BEEN COMPUTED from the "
+                             "schematic's connection graph. It is exact. Do not recompute "
+                             "it, do not contradict it, and do not work out which parts "
+                             "are on which rail - that is settled.\n\n" )
+                        wxT( "Your job is judgement, not enumeration:\n" )
+                        wxT( "- Say which of the listed findings matters most, and why it "
+                             "would actually bite in this circuit.\n" )
+                        wxT( "- Add anything the structural checks cannot see: a "
+                             "regulator that needs a specific capacitor its datasheet "
+                             "demands, a rail whose expected voltage looks wrong for the "
+                             "parts on it, a decoupling arrangement that is present but "
+                             "inadequate.\n" )
+                        wxT( "- Be brief. A short answer that names the one real problem "
+                             "beats a long one that restates the table.\n\n" );
 
+    // The computed structure leads, because it is the part that is certain. The old
+    // component dump follows it as background - on its own it carried no connectivity at
+    // all, which is what left the model with nothing to reason from.
+    prompt += POWER_ANALYZER::FormatForAI( m_lastStructure );
+    prompt += wxT( "\nCOMPONENT LIST (background, no connectivity implied):\n" );
     prompt += powerData;
 
     prompt += wxT( "\n\nReturn your response as JSON only (no Markdown, no code fences). " )
@@ -869,7 +950,7 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
               wxT( "    {\n" )
               wxT( "      \"rail_name\": \"3V3\",\n" )
               wxT( "      \"expected_voltage\": \"3.3V\",\n" )
-              wxT( "      \"estimated_current_ma\": 120.0,\n" )
+              wxT( "      \"estimated_current_ma\": null,\n" )
               wxT( "      \"status\": \"review\",\n" )
               wxT( "      \"notes\": \"...\"\n" )
               wxT( "    }\n" )
@@ -881,12 +962,25 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
               wxT( "Rules:\n" )
               wxT( "- status must be one of: pass, fail, review.\n" )
               wxT( "- rail_name must match a rail name from the provided data (exactly).\n" )
+              // The old prompt showed a worked number here and asked for one per rail.
+              // With no datasheet or operating point to work from there is nothing to
+              // compute it from, and the model would reason itself in circles trying:
+              // measured, it spent an entire 24576-token budget on internal reasoning and
+              // never emitted a single character of JSON. Permission to answer null is
+              // what lets it finish.
+              wxT( "- estimated_current_ma must be null unless the schematic itself states "
+                   "a current. Do not estimate, guess or infer one. Say in notes what "
+                   "would be needed to determine it.\n" )
+              wxT( "- Cover each rail once. Do not iterate or re-check your own working.\n" )
               wxT( "- If uncertain, set status=review and explain in notes.\n" )
               wxT( "- If no issues, return an empty issues_found array.\n" );
 
     wxString imageBase64 = CaptureSchematicImage();
 
-    m_analysisOutput->SetValue( wxT( ">> ANALYZING POWER DISTRIBUTION...\n\n[PROCESSING - PLEASE WAIT]\n" ) );
+    // Keep the computed report on screen while the model is consulted. It is the result;
+    // the commentary is an addition to it, and blanking it would make a slow provider
+    // look like the analysis had been thrown away.
+    m_analysisOutput->AppendText( wxT( "\n---\nAsking the AI to prioritise these findings...\n" ) );
     m_progressGauge->SetValue( 50 );
     m_statusLabel->SetLabel( wxT( "Querying AI provider..." ) );
 
@@ -943,19 +1037,23 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
 
             if( !extractFirstJsonObject( result, parsed, parseError ) )
             {
-                wxString out;
-                out += wxT( "ERROR: Provider did not return valid JSON.\n" );
+                // The structural analysis stands on its own, so a model that fails here
+                // costs the commentary and nothing else. Rebuild the report and append
+                // the failure underneath it rather than replacing it with an error - the
+                // useful half of this dialog no longer depends on the model at all.
+                wxString out = POWER_ANALYZER::FormatReport( m_lastStructure );
+                out += wxT( "\n---\nAI COMMENTARY UNAVAILABLE\n" );
                 out += parseError + wxT( "\n\n" );
-                out += wxT( "RAW RESPONSE:\n" );
-                out += wxT( "-------------\n" );
+                out += wxT( "The provider said:\n" );
                 out += result;
 
                 m_analysisOutput->SetValue( out );
                 m_progressGauge->SetValue( 100 );
-                m_statusLabel->SetLabel( wxT( "Analysis failed (invalid JSON)" ) );
-                m_statusIndicator->SetStatus( AI_STATUS_INDICATOR::ERROR_STATUS, wxT( "PARSE ERROR" ) );
+                m_statusLabel->SetLabel( wxT( "Analysis complete (AI commentary failed)" ) );
+                m_statusIndicator->SetStatus( AI_STATUS_INDICATOR::SUCCESS,
+                                              wxT( "ANALYSIS COMPLETE" ) );
                 m_progressBarNew->SetIndeterminate( false );
-                m_progressBarNew->SetProgress( 0 );
+                m_progressBarNew->SetProgress( 100 );
                 return;
             }
 
@@ -1171,7 +1269,12 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
                 output += notes + wxT( "\n" );
             }
 
-            m_analysisOutput->SetValue( output );
+            // Computed facts first, AI commentary second. The commentary is an opinion
+            // about the analysis, not a replacement for it, and the rail table is the
+            // part the engineer can rely on - it should not disappear the moment a model
+            // has something to say.
+            m_analysisOutput->SetValue( POWER_ANALYZER::FormatReport( m_lastStructure )
+                                        + wxT( "\n---\nAI COMMENTARY\n\n" ) + output );
             m_progressGauge->SetValue( 100 );
             m_statusLabel->SetLabel( wxT( "Analysis complete" ) );
             if( failCount > 0 )

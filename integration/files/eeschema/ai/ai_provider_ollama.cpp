@@ -237,7 +237,23 @@ AI_RESPONSE OLLAMA_PROVIDER::QueryWithImage( const wxString& aPrompt,
 
     json options;
     options["temperature"] = m_config.temperature;
-    options["num_predict"] = m_config.maxTokens;
+
+    // Max Tokens is the user's answer-length budget, but a thinking model spends the same
+    // budget reasoning first and Ollama counts both against num_predict. Measured here:
+    // qwen3-vl emitted 23 KB of reasoning - 5340 tokens - before answering a prompt whose
+    // correct reply was eleven characters. Without headroom the Doc Generator burned all
+    // 8192 tokens thinking and returned nothing, which is a failure on a setting the user
+    // had no reason to think was too small.
+    //
+    // This applies to every request, including the ones that ask for JSON. format=json
+    // constrains the answer channel, not the reasoning channel: Ollama keeps reasoning in
+    // a separate "thinking" field that no grammar restricts, and Power Analysis was seen
+    // spending a whole 8192-token budget in there before reaching its first brace. A
+    // constrained reply is usually short enough to make that rare, not impossible.
+    const int reasoningHeadroom = 16384;
+    const int predict = m_config.maxTokens + reasoningHeadroom;
+
+    options["num_predict"] = predict;
 
     // Make a parsed reply repeatable by pinning the sampler, not by cooling it.
     //
@@ -263,7 +279,7 @@ AI_RESPONSE OLLAMA_PROVIDER::QueryWithImage( const wxString& aPrompt,
     // to a power of two and clamped. A reasoning model spends a large part of its budget
     // thinking before it emits anything, so the headroom matters.
     const size_t promptTokensEstimate = aPrompt.length() / 3;   // ~3 chars/token, conservative
-    size_t needed = promptTokensEstimate + static_cast<size_t>( m_config.maxTokens ) + 1024;
+    size_t needed = promptTokensEstimate + static_cast<size_t>( predict ) + 1024;
 
     size_t numCtx = 8192;
     while( numCtx < needed && numCtx < 65536 )
@@ -407,13 +423,15 @@ AI_RESPONSE OLLAMA_PROVIDER::QueryWithImage( const wxString& aPrompt,
                 if( doneReason == "length" )
                 {
                     response.error = wxString::Format(
-                            wxT( "%s produced no output: it used its entire %d-token "
-                                 "budget without emitting an answer.\n\n"
-                                 "This request already asks the model not to reason "
-                                 "internally, so it is ignoring that. Raise Max Tokens in "
-                                 "CONFIG, or select a model that does not reason at all - "
-                                 "qwen2.5 rather than a qwen3 \"thinking\" model." ),
-                            model, m_config.maxTokens );
+                            wxT( "%s produced no output: it used all %d tokens reasoning "
+                                 "and never began an answer.\n\n"
+                                 "That budget is your Max Tokens setting (%d) plus %d "
+                                 "already added for reasoning, and the request asks the "
+                                 "model not to reason at all - which this model ignores. "
+                                 "Either raise Max Tokens in CONFIG, or pick a model that "
+                                 "does not reason before answering: qwen2.5 rather than a "
+                                 "qwen3 \"thinking\" model." ),
+                            model, predict, m_config.maxTokens, reasoningHeadroom );
                 }
                 else
                 {

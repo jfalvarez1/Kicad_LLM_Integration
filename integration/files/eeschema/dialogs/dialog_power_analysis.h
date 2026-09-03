@@ -38,6 +38,7 @@
 #include <map>
 #include <wx/treectrl.h>
 #include <dialogs/ai_ui_components.h>
+#include <ai/power_analyzer.h>
 
 class SCH_EDIT_FRAME;
 class PANEL_AI_PROVIDER;
@@ -98,6 +99,10 @@ private:
     PANEL_AI_CONTEXT*  m_aiContextPanel;
 
     // Async request control
+    /// Structure computed from the connection graph, shown before any model is asked and
+    /// handed to it as established fact rather than something to re-derive.
+    POWER_ANALYZER::RESULT             m_lastStructure;
+
     std::shared_ptr<std::atomic<bool>> m_alive;
     std::atomic<std::uint64_t>         m_requestToken;
     bool                               m_queryInProgress;

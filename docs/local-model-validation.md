@@ -91,14 +91,26 @@ to think out loud, and the same request finishes in **9 tokens** with `done_reas
 | large token budget | correct, after 23 KB of reasoning | 5340 |
 | `format: "json"` | correct, immediately | **9** |
 
-One wrinkle worth knowing if you script against Ollama yourself: under `format: "json"`
-the model never closes its reasoning block, so Ollama files the **answer** under
-`thinking` and leaves `response` empty. The fork reads `thinking` as a fallback, but only
-when generation completed — on a truncated reply that field holds an unfinished monologue,
-not an answer.
+Two wrinkles worth knowing if you script against Ollama yourself.
 
-All of this is handled for you. The dialogs that parse JSON now request constrained
-decoding automatically; nothing needs configuring.
+**The answer can arrive in the wrong field.** Under `format: "json"` the model never
+closes its reasoning block, so Ollama files the **answer** under `thinking` and leaves
+`response` empty. The fork reads `thinking` as a fallback, but only when generation
+completed — on a truncated reply that field holds an unfinished monologue, not an answer.
+
+**`format: "json"` does not stop the reasoning.** It constrains the *answer* channel only;
+Ollama keeps reasoning in a separate `thinking` field that no grammar restricts. Usually
+the constraint makes the model get to the point, which is why these requests normally
+finish in tens of tokens — but not always. Power Analysis was caught spending an entire
+8,192-token budget inside `thinking` before reaching its first brace, on a request that
+had succeeded in four seconds a few minutes earlier.
+
+So the token budget matters for every request, not just the prose ones. The fork adds
+16,384 tokens of reasoning headroom on top of whatever Max Tokens you set, because that
+setting reads like an answer-length limit and is in fact shared with the reasoning. If a
+request still runs out, the error says so plainly and names both numbers.
+
+All of this is handled for you. Nothing needs configuring.
 
 ---
 

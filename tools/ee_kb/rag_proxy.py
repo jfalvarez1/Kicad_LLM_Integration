@@ -180,11 +180,37 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/generate") and isinstance(payload.get("prompt"), str):
             payload["prompt"], cites = augment(payload["prompt"], self.top_k)
 
+        sent_chars = len(payload["prompt"]) if isinstance(payload.get("prompt"), str) else 0
+        has_image = bool(payload.get("images"))
+        opts = payload.get("options") or {}
+
         try:
             body = forward(self.path, payload, timeout=900)
         except urllib.error.URLError as exc:
             self._send(json.dumps({"error": "upstream: %s" % exc}).encode(), 502)
             return
+
+        # One accounting line per generation. Without it, a dialog that comes back empty
+        # is indistinguishable from one that was never asked, and the interesting numbers
+        # - how much was sent, how much of the budget went on reasoning, why generation
+        # stopped - are only visible from inside Ollama's reply.
+        if self.path.startswith("/api/generate"):
+            try:
+                obj = json.loads(body)
+                answer = obj.get("response") or ""
+                thinking = obj.get("thinking") or ""
+
+                print("            sent %6d chars%s | ctx %-6s predict %-6s | "
+                      "in %-5s out %-5s | think %5d ch  answer %5d ch | %s"
+                      % (sent_chars,
+                         " +img" if has_image else "     ",
+                         opts.get("num_ctx", "?"), opts.get("num_predict", "?"),
+                         obj.get("prompt_eval_count", "?"), obj.get("eval_count", "?"),
+                         len(thinking), len(answer),
+                         obj.get("done_reason", "?")),
+                      flush=True)
+            except ValueError:
+                pass
 
         # Append the citation list so the engineer can check the answer - but never to an
         # empty reply. A reasoning model that exhausts its budget returns zero characters;
