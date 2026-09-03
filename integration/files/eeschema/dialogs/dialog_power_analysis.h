@@ -47,13 +47,14 @@ class PANEL_AI_CONTEXT;
 /**
  * Power Analysis dialog - AI-powered power distribution and consumption analysis
  *
- * Features:
- * - Power tree visualization
- * - Current draw estimation per rail
- * - Total power consumption calculation
- * - Heat dissipation warnings
- * - Power sequencing recommendations
- * - Decoupling analysis
+ * Structure is computed from the schematic's connection graph by POWER_ANALYZER and is
+ * exact: which rails exist, what drives each one, what draws from it, and which have no
+ * capacitor to ground. The model is asked only to prioritise and explain those findings.
+ *
+ * It does NOT estimate current or power. It used to, by apportioning an invented total
+ * across rails and dividing by a voltage guessed from the rail's name; that produced
+ * confident three-decimal figures derived from nothing in the design. Current needs
+ * datasheets and an operating point, and a schematic has neither.
  */
 class DIALOG_POWER_ANALYSIS : public DIALOG_SHIM
 {
@@ -73,8 +74,7 @@ private:
 
     void PopulatePowerRails();
     void PopulateComponentList();
-    void CalculatePowerEstimates();
-    double EstimateComponentPower( const wxString& aRef, const wxString& aValue, const wxString& aLibName );
+
 
 private:
     SCH_EDIT_FRAME*  m_parent;
@@ -107,9 +107,6 @@ private:
     std::atomic<std::uint64_t>         m_requestToken;
     bool                               m_queryInProgress;
 
-    // Power tracking
-    double           m_totalSystemPower;  // Total watts
-    std::map<wxString, double> m_componentPowers;  // Per-component power estimates
 
     // Animation
     wxTimer*         m_animTimer;

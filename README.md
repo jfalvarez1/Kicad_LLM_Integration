@@ -55,6 +55,22 @@ VPP: Output of LT1373 switching regulator (U4) from VCC.
 
 All three are correct against the schematic.
 
+### What "computed, not guessed" looks like
+
+**AI Power Analysis** reads the connection graph and shows what it finds before any model
+is consulted — so it works with no provider configured at all, and a model failure costs
+you the commentary and nothing else.
+
+![Power analysis](docs/images/power-analysis.png)
+
+On the `pic_programmer` demo that is four rails and 133 pins: `VCC` driven by **U3 pin 3**
+(the 7805), `VCC_PIC` and `VPP` carrying a PWR_FLAG and no on-board source, `GND` as the
+reference. Every column comes from the netlist.
+
+What it deliberately does **not** print is a current or a wattage. Those need datasheets
+and an operating point, and a schematic has neither — so the tool says so instead of
+producing a confident number derived from nothing.
+
 ---
 
 ## Getting started

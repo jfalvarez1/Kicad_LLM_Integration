@@ -230,8 +230,7 @@ DIALOG_POWER_ANALYSIS::DIALOG_POWER_ANALYSIS( SCH_EDIT_FRAME* aParent ) :
         DIALOG_SHIM( aParent, wxID_ANY, wxT( "AI POWER ANALYSIS" ), wxDefaultPosition,
                      wxSize( 900, 940 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
         m_parent( aParent ),
-        m_animPhase( 0.0f ),
-        m_totalSystemPower( 0.0 )
+        m_animPhase( 0.0f )
 {
     m_alive = std::make_shared<std::atomic<bool>>( true );
     m_requestToken = 0;
@@ -280,16 +279,22 @@ DIALOG_POWER_ANALYSIS::DIALOG_POWER_ANALYSIS( SCH_EDIT_FRAME* aParent ) :
                                  wxLC_REPORT | wxLC_SINGLE_SEL | wxBORDER_SIMPLE );
     m_railList->SetBackgroundColour( wxColour( 15, 5, 30 ) );
     m_railList->SetForegroundColour( PWR_GREEN );
-    m_railList->InsertColumn( 0, wxT( "Rail Name" ), wxLIST_FORMAT_LEFT, 100 );
-    m_railList->InsertColumn( 1, wxT( "Voltage" ), wxLIST_FORMAT_CENTER, 70 );
-    m_railList->InsertColumn( 2, wxT( "Components" ), wxLIST_FORMAT_CENTER, 80 );
-    m_railList->InsertColumn( 3, wxT( "Est. Current" ), wxLIST_FORMAT_CENTER, 90 );
-    m_railList->InsertColumn( 4, wxT( "Est. Power" ), wxLIST_FORMAT_CENTER, 90 );
-    m_railList->InsertColumn( 5, wxT( "Status" ), wxLIST_FORMAT_CENTER, 80 );
+    // Every column here is read from the connection graph. There used to be "Est.
+    // Current" and "Est. Power" columns, filled by apportioning an invented total across
+    // rails by component count and dividing by a voltage guessed from the rail's NAME.
+    // The result was numerology printed to three decimals, which reads as measurement.
+    // Current cannot be derived from a schematic - it needs datasheets and an operating
+    // point - so the columns are gone rather than blank.
+    m_railList->InsertColumn( 0, wxT( "Rail" ), wxLIST_FORMAT_LEFT, 110 );
+    m_railList->InsertColumn( 1, wxT( "Pins" ), wxLIST_FORMAT_CENTER, 60 );
+    m_railList->InsertColumn( 2, wxT( "Driven by" ), wxLIST_FORMAT_LEFT, 180 );
+    m_railList->InsertColumn( 3, wxT( "Loads" ), wxLIST_FORMAT_CENTER, 60 );
+    m_railList->InsertColumn( 4, wxT( "Caps to GND" ), wxLIST_FORMAT_LEFT, 130 );
+    m_railList->InsertColumn( 5, wxT( "Status" ), wxLIST_FORMAT_CENTER, 120 );
     mainSizer->Add( m_railList, 0, wxEXPAND | wxLEFT | wxRIGHT, 15 );
 
     // Component power list
-    PWR_SYNTH_LABEL* compLabel = new PWR_SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "> COMPONENT POWER ESTIMATES:" ) );
+    PWR_SYNTH_LABEL* compLabel = new PWR_SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "> COMPONENTS ON THE BOARD:" ) );
     compLabel->SetForegroundColour( PWR_CYAN );
     mainSizer->Add( compLabel, 0, wxLEFT | wxTOP, 15 );
 
@@ -300,13 +305,20 @@ DIALOG_POWER_ANALYSIS::DIALOG_POWER_ANALYSIS( SCH_EDIT_FRAME* aParent ) :
     m_componentList->InsertColumn( 0, wxT( "Reference" ), wxLIST_FORMAT_LEFT, 80 );
     m_componentList->InsertColumn( 1, wxT( "Value" ), wxLIST_FORMAT_LEFT, 100 );
     m_componentList->InsertColumn( 2, wxT( "Type" ), wxLIST_FORMAT_LEFT, 120 );
-    m_componentList->InsertColumn( 3, wxT( "Voltage" ), wxLIST_FORMAT_CENTER, 70 );
-    m_componentList->InsertColumn( 4, wxT( "Est. Current" ), wxLIST_FORMAT_CENTER, 90 );
-    m_componentList->InsertColumn( 5, wxT( "Est. Power (W)" ), wxLIST_FORMAT_CENTER, 100 );
+    // Same reasoning: the per-part current and power columns were a fixed table of
+    // guesses by component type, not anything read from this schematic. An inventory of
+    // what is on the board is useful; inventing its consumption is not.
+    m_componentList->InsertColumn( 3, wxT( "Footprint" ), wxLIST_FORMAT_LEFT, 180 );
     mainSizer->Add( m_componentList, 0, wxEXPAND | wxLEFT | wxRIGHT, 15 );
 
     // Total power display (prominent) - assign to member variable
-    m_totalPowerLabel = new PWR_SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "TOTAL SYSTEM POWER: 0.000 W" ) );
+    // Was "TOTAL SYSTEM POWER: 0.000 W", filled by summing a table of per-component
+    // guesses. A watt figure printed to three decimals is read as a measurement, and
+    // this one was not derived from the design at all. What the schematic does support
+    // is a statement of what the checks below can and cannot establish.
+    m_totalPowerLabel = new PWR_SYNTH_LABEL( m_mainPanel, wxID_ANY,
+                                             wxT( "Structural checks only - current needs "
+                                                  "datasheets and an operating point" ) );
     wxFont powerFont = m_totalPowerLabel->GetFont();
     powerFont.SetPointSize( 14 );
     powerFont.SetWeight( wxFONTWEIGHT_BOLD );
@@ -331,7 +343,13 @@ DIALOG_POWER_ANALYSIS::DIALOG_POWER_ANALYSIS( SCH_EDIT_FRAME* aParent ) :
     m_progressGauge = new wxGauge( m_mainPanel, wxID_ANY, 100, wxDefaultPosition, wxSize( -1, 8 ) );
     mainSizer->Add( m_progressGauge, 0, wxEXPAND | wxLEFT | wxRIGHT, 15 );
 
+    // Created with "Ready" but later set to sentences like "Analysis complete (AI
+    // commentary failed)". This label sizes itself from its text, and the sizer does not
+    // re-run on a SetLabel, so the row keeps the width of the shortest string it ever
+    // held and everything after it is clipped - it was showing "Analys". Give it room
+    // for the longest message it can display.
     m_statusLabel = new PWR_SYNTH_LABEL( m_mainPanel, wxID_ANY, wxT( "Ready" ) );
+    m_statusLabel->SetMinSize( wxSize( 420, -1 ) );
     m_statusLabel->SetForegroundColour( wxColour( 0, 255, 180 ) );
     mainSizer->Add( m_statusLabel, 0, wxLEFT | wxTOP, 15 );
     // Improved UI components
@@ -410,7 +428,8 @@ DIALOG_POWER_ANALYSIS::DIALOG_POWER_ANALYSIS( SCH_EDIT_FRAME* aParent ) :
     // Populate power rails and components
     PopulatePowerRails();
     PopulateComponentList();
-    CalculatePowerEstimates();
+    // No power estimation: current needs datasheets and an operating point, neither of
+    // which is in a schematic. The rail table is filled from the connection graph above.
 }
 
 DIALOG_POWER_ANALYSIS::~DIALOG_POWER_ANALYSIS()
@@ -530,34 +549,92 @@ void DIALOG_POWER_ANALYSIS::PopulatePowerRails()
         }
     }
 
+    // Everything above collected rails by matching name prefixes - "VCC", "GND", "+3"
+    // and so on - which both misses rails that are named anything else and says nothing
+    // about what is actually connected to them. On KiCad's pic_programmer demo it found
+    // one rail; the connection graph finds four. Ask the graph instead.
+    const AI_CONTEXT::SCOPE railScope =
+            m_aiContextPanel ? m_aiContextPanel->GetScope() : AI_CONTEXT::SCOPE::HIERARCHY;
+
+    m_lastStructure = POWER_ANALYZER::Analyze( m_parent, railScope );
+
     int idx = 0;
-    for( auto& pair : powerRails )
+    int totalPins = 0;
+
+    for( const POWER_ANALYZER::RAIL& rail : m_lastStructure.rails )
     {
-        wxString railName = pair.first;
-        int connections = pair.second;
+        wxString driver;
 
-        // Estimate voltage from name
-        wxString voltage = wxT( "?" );
-        if( railName.Contains( wxT( "3.3" ) ) || railName.Contains( wxT( "3V3" ) ) )
-            voltage = wxT( "3.3V" );
-        else if( railName.Contains( wxT( "5" ) ) )
-            voltage = wxT( "5V" );
-        else if( railName.Contains( wxT( "12" ) ) )
-            voltage = wxT( "12V" );
-        else if( railName.Contains( wxT( "1.8" ) ) || railName.Contains( wxT( "1V8" ) ) )
-            voltage = wxT( "1.8V" );
-        else if( railName.Contains( wxT( "GND" ) ) || railName.Contains( wxT( "VSS" ) ) )
-            voltage = wxT( "0V" );
+        // Ground first: a ground net commonly carries a PWR_FLAG, and testing flags
+        // before ground labelled GND as "PWR_FLAG only", which reads as a rail with no
+        // real supply rather than as the reference it is.
+        if( rail.isGround )
+        {
+            driver = wxT( "-" );
+        }
+        else if( !rail.sources.empty() )
+        {
+            for( const POWER_ANALYZER::PIN_REF& src : rail.sources )
+            {
+                driver += ( driver.IsEmpty() ? wxT( "" ) : wxT( ", " ) )
+                          + wxString::Format( wxT( "%s.%s" ), src.reference, src.pinNumber );
+            }
+        }
+        else if( !rail.flags.empty() )
+        {
+            driver = wxT( "PWR_FLAG only" );
+        }
+        else
+        {
+            driver = wxT( "NONE" );
+        }
 
-        long item = m_railList->InsertItem( idx, railName );
-        m_railList->SetItem( item, 1, voltage );
-        m_railList->SetItem( item, 2, wxString::Format( wxT( "%d" ), connections ) );
-        m_railList->SetItem( item, 3, wxT( "TBD" ) );
-        m_railList->SetItem( item, 4, wxT( "Pending" ) );
+        wxString caps;
+
+        for( const wxString& cap : rail.decouplingCaps )
+            caps += ( caps.IsEmpty() ? wxT( "" ) : wxT( ", " ) ) + cap;
+
+        if( caps.IsEmpty() )
+            caps = rail.isGround ? wxT( "-" ) : wxT( "none" );
+
+        // Status reflects the structural findings, not a comparison against an invented
+        // power figure. Ground is never "failing" for want of a source.
+        wxString status = wxT( "OK" );
+
+        if( !rail.isGround )
+        {
+            if( rail.sources.empty() && rail.flags.empty() )
+                status = wxT( "NO SOURCE" );
+            else if( rail.icCount > 0 && rail.decouplingCaps.empty() )
+                status = wxT( "NO CAPS" );
+            else if( rail.sources.empty() )
+                status = wxT( "OFF-SHEET" );
+        }
+
+        // Short name: net names arrive decorated with their sheet path, and a column of
+        // "/pic_sockets/VCC_PIC" truncated to "/pic_sockets/VC..." tells the reader
+        // nothing about which rail it is.
+        wxString shortName = rail.name;
+
+        if( shortName.Contains( wxT( "/" ) ) )
+            shortName = shortName.AfterLast( '/' );
+
+        // %zu is not dependable through wxString::Format - it produced "13V" in the pin
+        // column of the VPP row, which read as a voltage and was a formatting artefact.
+        // Cast and use %d.
+        const long item = m_railList->InsertItem( idx, shortName );
+        m_railList->SetItem( item, 1, wxString::Format( wxT( "%d" ), (int) rail.pins.size() ) );
+        m_railList->SetItem( item, 2, driver );
+        m_railList->SetItem( item, 3, wxString::Format( wxT( "%d" ), rail.icCount ) );
+        m_railList->SetItem( item, 4, caps );
+        m_railList->SetItem( item, 5, status );
+
+        totalPins += (int) rail.pins.size();
         idx++;
     }
 
-    m_summaryLabel->SetLabel( wxString::Format( wxT( "Detected %d power rails" ), idx ) );
+    m_summaryLabel->SetLabel( wxString::Format(
+            wxT( "%d rail(s), %d pins - read from the connection graph" ), idx, totalPins ) );
 }
 
 wxString DIALOG_POWER_ANALYSIS::ExtractPowerData()
@@ -858,7 +935,8 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
 
     PopulatePowerRails();
     PopulateComponentList();
-    CalculatePowerEstimates();
+    // No power estimation: current needs datasheets and an operating point, neither of
+    // which is in a schematic. The rail table is filled from the connection graph above.
 
     // Compute the structure first, and show it before any model is consulted.
     //
@@ -1099,26 +1177,21 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
 
                     long row = it->second;
 
-                    if( r.contains( "expected_voltage" ) && r["expected_voltage"].is_string() )
-                    {
-                        wxString v = wxString::FromUTF8( r["expected_voltage"].get<std::string>().c_str() );
-                        v.Trim( true ).Trim( false );
-                        if( !v.IsEmpty() )
-                            m_railList->SetItem( row, 1, v );
-                    }
-
-                    if( r.contains( "estimated_current_ma" ) && ( r["estimated_current_ma"].is_number_float() || r["estimated_current_ma"].is_number_integer() ) )
-                    {
-                        double ma = 0.0;
-                        if( r["estimated_current_ma"].is_number_float() )
-                            ma = r["estimated_current_ma"].get<double>();
-                        else
-                            ma = static_cast<double>( r["estimated_current_ma"].get<int>() );
-
-                        if( ma >= 0.0 )
-                            m_railList->SetItem( row, 3, wxString::Format( wxT( "%.1f mA" ), ma ) );
-                    }
-
+                    // The model does NOT write into this table. Every column in it is read
+                    // from the connection graph, and letting a reply overwrite one puts an
+                    // opinion where the reader expects a fact - with no way to tell which
+                    // is which afterwards.
+                    //
+                    // It used to write expected_voltage into column 1 and
+                    // estimated_current_ma into column 3. When those columns became Pins
+                    // and Loads the writer was not updated, so the model's "13V" landed in
+                    // the pin count of VPP and read as a measured 13 pins. The table said
+                    // 13V while the report computed from the same run said 10 pins.
+                    //
+                    // Its voltage and current opinions belong in the commentary below,
+                    // where they are labelled as coming from a model. Only the status
+                    // annotation stays here, and it is prefixed "AI:" so the source of the
+                    // claim is visible in the cell itself.
                     wxString status;
                     if( r.contains( "status" ) && r["status"].is_string() )
                         status = wxString::FromUTF8( r["status"].get<std::string>().c_str() );
@@ -1324,114 +1397,10 @@ void DIALOG_POWER_ANALYSIS::OnCloseClick( wxCommandEvent& aEvent )
     EndModal( wxID_CLOSE );
 }
 
-double DIALOG_POWER_ANALYSIS::EstimateComponentPower( const wxString& aRef, const wxString& aValue,
-                                                       const wxString& aLibName )
-{
-    // Heuristic power estimation based on component type and value
-    double power = 0.0;
-    wxString ref = aRef.Upper();
-    wxString value = aValue.Upper();
-    wxString lib = aLibName.Upper();
-
-    // Resistors: P = V^2/R (assume 5V typical, or calculate from value)
-    if( ref.StartsWith( wxT( "R" ) ) )
-    {
-        double resistance = 0.0;
-        wxString numPart = aValue;
-        numPart.Replace( wxT( "K" ), wxT( "E3" ) );
-        numPart.Replace( wxT( "M" ), wxT( "E6" ) );
-        numPart.Replace( wxT( "k" ), wxT( "E3" ) );
-        numPart.Replace( wxT( "m" ), wxT( "E-3" ) );
-        numPart.Replace( wxT( "OHM" ), wxT( "" ) );
-        numPart.Replace( wxT( "ohm" ), wxT( "" ) );
-        numPart.ToDouble( &resistance );
-
-        if( resistance > 0 )
-        {
-            // Assume 5V across resistor (conservative estimate for power calculation)
-            power = 25.0 / resistance;  // P = V^2/R with V=5
-            if( power > 0.5 ) power = 0.5;  // Cap at 0.5W for resistors (typical)
-        }
-    }
-    // LEDs: typically 10-20mA at 2-3V
-    else if( ref.StartsWith( wxT( "D" ) ) && ( lib.Contains( wxT( "LED" ) ) || value.Contains( wxT( "LED" ) ) ) )
-    {
-        power = 0.06;  // ~20mA * 3V = 60mW typical
-    }
-    // Diodes: low power unless rectifier
-    else if( ref.StartsWith( wxT( "D" ) ) )
-    {
-        power = 0.01;  // 10mW typical for signal diodes
-    }
-    // Capacitors: minimal power (ESR losses)
-    else if( ref.StartsWith( wxT( "C" ) ) )
-    {
-        power = 0.001;  // 1mW ESR loss estimate
-    }
-    // Inductors: DCR losses
-    else if( ref.StartsWith( wxT( "L" ) ) )
-    {
-        power = 0.01;  // 10mW DCR loss estimate
-    }
-    // Transistors (MOSFET, BJT)
-    else if( ref.StartsWith( wxT( "Q" ) ) )
-    {
-        if( lib.Contains( wxT( "MOSFET" ) ) || lib.Contains( wxT( "FET" ) ) )
-            power = 0.1;  // 100mW for small signal FETs
-        else
-            power = 0.05;  // 50mW for small signal BJTs
-    }
-    // ICs/Microcontrollers
-    else if( ref.StartsWith( wxT( "U" ) ) )
-    {
-        if( lib.Contains( wxT( "MCU" ) ) || lib.Contains( wxT( "STM" ) ) ||
-            lib.Contains( wxT( "ATMEGA" ) ) || lib.Contains( wxT( "PIC" ) ) ||
-            lib.Contains( wxT( "ESP" ) ) || lib.Contains( wxT( "ARM" ) ) )
-        {
-            power = 0.1;  // 100mW typical for MCU
-        }
-        else if( lib.Contains( wxT( "OPAMP" ) ) || lib.Contains( wxT( "OP-AMP" ) ) ||
-                 lib.Contains( wxT( "LM" ) ) || lib.Contains( wxT( "TL" ) ) )
-        {
-            power = 0.015;  // 15mW typical for op-amps
-        }
-        else if( lib.Contains( wxT( "REG" ) ) || lib.Contains( wxT( "7805" ) ) ||
-                 lib.Contains( wxT( "LDO" ) ) || lib.Contains( wxT( "1117" ) ) )
-        {
-            power = 0.25;  // 250mW for voltage regulators (depends on load)
-        }
-        else if( lib.Contains( wxT( "74" ) ) )  // 74 series logic
-        {
-            power = 0.02;  // 20mW for logic ICs
-        }
-        else
-        {
-            power = 0.05;  // 50mW default for unknown ICs
-        }
-    }
-    // Crystals/Oscillators
-    else if( ref.StartsWith( wxT( "Y" ) ) || ref.StartsWith( wxT( "X" ) ) )
-    {
-        power = 0.01;  // 10mW
-    }
-    // Connectors, switches - negligible
-    else if( ref.StartsWith( wxT( "J" ) ) || ref.StartsWith( wxT( "SW" ) ) ||
-             ref.StartsWith( wxT( "P" ) ) )
-    {
-        power = 0.0;
-    }
-    else
-    {
-        power = 0.01;  // 10mW default
-    }
-
-    return power;
-}
 
 void DIALOG_POWER_ANALYSIS::PopulateComponentList()
 {
     m_componentList->DeleteAllItems();
-    m_componentPowers.clear();
 
     if( !m_parent )
         return;
@@ -1456,29 +1425,15 @@ void DIALOG_POWER_ANALYSIS::PopulateComponentList()
         wxString value = symbol->GetValue( true, sp, false );
         wxString lib = symbol->GetLibId().GetLibItemName().wx_str();
 
-        // Estimate power
-        double power = EstimateComponentPower( ref, value, lib );
-        m_componentPowers[ref] = power;
-
-        // Determine voltage (heuristic)
-        wxString voltage = wxT( "5V" );  // Default assumption
-        if( lib.Contains( wxT( "3.3" ) ) || lib.Contains( wxT( "3V3" ) ) )
-            voltage = wxT( "3.3V" );
-        else if( lib.Contains( wxT( "1.8" ) ) || lib.Contains( wxT( "1V8" ) ) )
-            voltage = wxT( "1.8V" );
-
-        // Calculate current from power and voltage
-        double voltageVal = 5.0;
-        if( voltage == wxT( "3.3V" ) ) voltageVal = 3.3;
-        else if( voltage == wxT( "1.8V" ) ) voltageVal = 1.8;
-        double current = ( voltageVal > 0 ) ? ( power / voltageVal ) * 1000.0 : 0.0;  // mA
+        // An inventory of what is on the board, from the schematic. There used to be a
+        // voltage guessed from the library name and a current derived from a per-type
+        // power table - both invented, neither read from this design.
+        const wxString footprint = symbol->GetFootprintFieldText( true, sp, false );
 
         long item_idx = m_componentList->InsertItem( idx, ref );
         m_componentList->SetItem( item_idx, 1, value );
         m_componentList->SetItem( item_idx, 2, lib );
-        m_componentList->SetItem( item_idx, 3, voltage );
-        m_componentList->SetItem( item_idx, 4, wxString::Format( wxT( "%.1f mA" ), current ) );
-        m_componentList->SetItem( item_idx, 5, wxString::Format( wxT( "%.3f" ), power ) );
+        m_componentList->SetItem( item_idx, 3, footprint );
         idx++;
     };
 
@@ -1515,51 +1470,3 @@ void DIALOG_POWER_ANALYSIS::PopulateComponentList()
     }
 }
 
-void DIALOG_POWER_ANALYSIS::CalculatePowerEstimates()
-{
-    m_totalSystemPower = 0.0;
-
-    // Sum all component powers
-    for( auto& pair : m_componentPowers )
-    {
-        m_totalSystemPower += pair.second;
-    }
-
-    // Update display
-    m_totalPowerLabel->SetLabel( wxString::Format( wxT( "TOTAL SYSTEM POWER: %.3f W (%.1f mW)" ),
-                                                    m_totalSystemPower,
-                                                    m_totalSystemPower * 1000.0 ) );
-
-    // Update rail power estimates (based on component distribution)
-    int railCount = m_railList->GetItemCount();
-    for( int i = 0; i < railCount; i++ )
-    {
-        wxString railName = m_railList->GetItemText( i, 0 );
-        wxString voltageStr = m_railList->GetItemText( i, 1 );
-        int compCount = 0;
-        m_railList->GetItemText( i, 2 ).ToInt( &compCount );
-
-        // Estimate power for this rail (proportional to component count)
-        double railPower = ( compCount > 0 && railCount > 0 ) ?
-                           m_totalSystemPower * ( (double)compCount / railCount ) : 0.0;
-
-        // Get voltage value
-        double voltage = 5.0;
-        if( voltageStr.Contains( wxT( "3.3" ) ) ) voltage = 3.3;
-        else if( voltageStr.Contains( wxT( "12" ) ) ) voltage = 12.0;
-        else if( voltageStr.Contains( wxT( "1.8" ) ) ) voltage = 1.8;
-        else if( voltageStr == wxT( "0V" ) ) voltage = 0.0;
-
-        // Calculate current for rail
-        double current = ( voltage > 0 ) ? ( railPower / voltage ) * 1000.0 : 0.0;  // mA
-
-        m_railList->SetItem( i, 3, wxString::Format( wxT( "%.1f mA" ), current ) );
-        m_railList->SetItem( i, 4, wxString::Format( wxT( "%.3f W" ), railPower ) );
-        m_railList->SetItem( i, 5, ( railPower < 1.0 ) ? wxT( "OK" ) : wxT( "CHECK" ) );
-    }
-
-    // Update summary with total
-    m_summaryLabel->SetLabel( wxString::Format(
-        wxT( "Detected %d rails | %zu components | Total: %.3f W" ),
-        railCount, m_componentPowers.size(), m_totalSystemPower ) );
-}
