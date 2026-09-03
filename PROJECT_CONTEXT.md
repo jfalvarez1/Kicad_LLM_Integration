@@ -9,12 +9,15 @@ Developer-facing detail. For using the thing, see [README.md](README.md).
 
 ## 1. Why a patch set
 
-The fork used to keep whole-file copies of KiCad 9 sources and paste them over the tree.
-Measured against 10.0.6, doing that would have silently reverted **+2,917 / −1,126 lines**
-of upstream KiCad work — the copies were nine months stale.
+This began as a fork, and kept whole-file copies of KiCad 9 sources to paste over the
+tree. Measured against 10.0.6, doing that would have silently reverted **+2,917 / −1,126
+lines** of upstream KiCad work — the copies were nine months stale. That is the argument
+against hosting somebody else's editor in your own repository: you are not storing their
+code, you are freezing it.
 
-The actual fork is tiny. Diffed against the exact KiCad commit it was built from, it is
-**+231 / −6 lines**. So it is stored as additive files plus a patch series:
+The actual change is tiny. Diffed against the exact KiCad commit it was built from, it is
+**+231 / −6 lines**. So it is now stored as additive files plus a patch series, and KiCad
+is fetched from upstream rather than vendored:
 
 ```
 integration/
@@ -87,8 +90,8 @@ Two link-level issues are worth knowing about:
   `include/widgets/ui_common.h`. Without it the module does not link.
 - **`eeschema_navlib` has a missing dependency in stock KiCad 10.0.6.** It calls
   `SafeNavlibInit()` and `NavlibDriverCrashed()` but does not link `kicommon`, where
-  `common/navlib_safe_init.cpp` defines them. Patch 0005 adds it. Not something this fork
-  introduced — the header already declares both `KICOMMON_API`.
+  `common/navlib_safe_init.cpp` defines them. Patch 0005 adds it. Not something these
+  patches introduced — the header already declares both `KICOMMON_API`.
 
 ---
 

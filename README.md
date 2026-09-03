@@ -1,11 +1,29 @@
 # KiCad LLM Assistant — Synthwave Edition
 
-An AI assistant built **into** KiCad's schematic editor, for **KiCad 10**. Not a Python
-plugin — the dialogs are C++ compiled into `eeschema.exe`, so they read the live
+An AI assistant built **into** KiCad's schematic editor, for **KiCad 10.0.6**. Not a
+Python plugin — the dialogs are C++ compiled into `eeschema`, so they read the live
 schematic, screenshot the canvas, and restyle KiCad's own UI.
 
 Works with **Claude**, **Gemini**, **OpenAI**, or a **fully offline local model** via
 Ollama. It can also answer against your own datasheets and textbooks, with citations.
+
+<h2 align="center">
+  <a href="https://github.com/jfalvarez1/Kicad_LLM_Integration/archive/refs/heads/main.zip">DOWNLOAD LATEST VERSION HERE</a>
+</h2>
+
+<p align="center">
+  Source only — there is no prebuilt binary, because the result has to match your own
+  KiCad build.<br>
+  <code>python tools/bootstrap.py</code> then <code>tools/build_kicad.sh</code>. Full
+  steps in <a href="#getting-started">Getting started</a>.
+</p>
+
+> **This is a patch for KiCad, not a fork of it.** KiCad's source is **not** in this
+> repository and never will be. What lives here is 12 small patches against upstream
+> KiCad 10.0.6 — 231 added lines in total — plus the standalone sources they pull in.
+> `tools/bootstrap.py` fetches KiCad itself from upstream at the exact commit the
+> patches were made against, so you always build a stock KiCad with these tools added,
+> never a stale copy of somebody else's editor.
 
 ![The schematic editor](docs/images/editor.png)
 
@@ -19,8 +37,8 @@ Five tools, all under the **Tools** menu:
 | --- | --- |
 | **AI Assistant…** | Ask anything about the open schematic. Sees the drawing and the netlist. |
 | **AI Documentation Generator…** | Turns a schematic into written docs and block diagrams |
-| **AI BOM Optimizer…** | Part consolidation, cost, availability |
-| **AI Power Analysis…** | Per-rail current and thermal estimates |
+| **AI BOM Optimizer…** | Reduces the number of distinct line items, and says where merging would be wrong |
+| **AI Power Analysis…** | Rails, what drives each one, and missing decoupling — computed from the netlist, no AI required |
 | **AI Design Review…** | Automated checklist for common circuit mistakes |
 
 ![The AI assistant](docs/images/assistant.png)
@@ -60,7 +78,7 @@ Keys are stored in `%APPDATA%\kicad\ai_providers.ini`, outside this repository. 
 never committed, and a pre-commit hook blocks credentials from being added by accident.
 
 > **A Claude Pro or Max subscription is not an API key.** That subscription covers
-> claude.ai and Claude Code; this fork calls the Anthropic API directly, which is metered
+> claude.ai and Claude Code; these tools call the Anthropic API directly, which is metered
 > separately and needs a key from [console.anthropic.com](https://console.anthropic.com)
 > with credits on it. Same for ChatGPT Plus and the OpenAI API. Nothing here can bill
 > against a subscription you already pay for.
@@ -157,8 +175,8 @@ bash tools/install_msys2_deps.sh    # one time
 bash tools/build_kicad.sh --target eeschema --jobs 6
 ```
 
-The whole fork is **231 added lines across 12 KiCad files**, plus standalone sources.
-Everything else is upstream KiCad, untouched.
+The whole patch is **231 added lines across 12 KiCad files**, plus the standalone sources
+it pulls in. Everything else is upstream KiCad, untouched and unmodified.
 
 ### Changing it
 
@@ -199,13 +217,13 @@ It's genuinely optional; retrieval does most of the work.
 
 [`kicad_llm_assistant/`](kicad_llm_assistant/) is an older, standalone Python plugin for
 the **PCB** editor — component analysis via OpenAI, written against KiCad 9. It is
-unrelated to the schematic fork above and is not needed to use it. A "Behave Dark" colour
-scheme ships alongside it and is usable on its own.
+unrelated to the schematic tools above and is not needed to use them. A "Behave Dark"
+colour scheme ships alongside it and is usable on its own.
 
 ## Requirements
 
-Windows 10/11, KiCad 10, and MSYS2 only if you're building from source.
-[Ollama](https://ollama.com) for offline use.
+Windows 10/11, KiCad 10.0.6, and MSYS2 to build. [Ollama](https://ollama.com) for offline
+use. KiCad itself is downloaded by `tools/bootstrap.py`, not shipped here.
 
 ## License
 

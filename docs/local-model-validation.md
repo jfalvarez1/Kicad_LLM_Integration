@@ -95,7 +95,7 @@ Two wrinkles worth knowing if you script against Ollama yourself.
 
 **The answer can arrive in the wrong field.** Under `format: "json"` the model never
 closes its reasoning block, so Ollama files the **answer** under `thinking` and leaves
-`response` empty. The fork reads `thinking` as a fallback, but only when generation
+`response` empty. The provider reads `thinking` as a fallback, but only when generation
 completed — on a truncated reply that field holds an unfinished monologue, not an answer.
 
 **`format: "json"` does not stop the reasoning.** It constrains the *answer* channel only;
@@ -105,7 +105,7 @@ finish in tens of tokens — but not always. Power Analysis was caught spending 
 8,192-token budget inside `thinking` before reaching its first brace, on a request that
 had succeeded in four seconds a few minutes earlier.
 
-So the token budget matters for every request, not just the prose ones. The fork adds
+So the token budget matters for every request, not just the prose ones. The provider adds
 16,384 tokens of reasoning headroom on top of whatever Max Tokens you set, because that
 setting reads like an answer-length limit and is in fact shared with the reasoning. If a
 request still runs out, the error says so plainly and names both numbers.

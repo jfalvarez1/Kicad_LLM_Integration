@@ -32,7 +32,7 @@ OUR_SOURCES = {
     "eeschema": [
         "ai/ai_context.cpp", "ai/ai_provider_claude.cpp", "ai/ai_provider_gemini.cpp",
         "ai/ai_provider_manager.cpp", "ai/ai_provider_ollama.cpp",
-        "ai/ai_provider_openai.cpp",
+        "ai/ai_provider_openai.cpp", "ai/power_analyzer.cpp",
         "dialogs/dialog_ask_gemini.cpp", "dialogs/dialog_bom_optimizer.cpp",
         "dialogs/dialog_design_review.cpp", "dialogs/dialog_doc_generator.cpp",
         "dialogs/dialog_power_analysis.cpp", "dialogs/panel_ai_context.cpp",
