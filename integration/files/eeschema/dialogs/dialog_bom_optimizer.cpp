@@ -811,13 +811,10 @@ wxString DIALOG_BOM_OPTIMIZER::AnalyzeBOM( const wxString& aBomData, const wxStr
               wxT( "- Only emit changes you are confident about.\n" )
               wxT( "- If no changes are recommended, return an empty changes array.\n" );
 
-    wxString imageBase64 = CaptureSchematicImage();
-
-    AI_RESPONSE response;
-    if( !imageBase64.IsEmpty() && provider->SupportsVision() )
-        response = provider->QueryWithImage( prompt, imageBase64, wxT( "image/png" ) );
-    else
-        response = provider->Query( prompt );
+    // Text only, for the reasons given at the other call site: the drawing adds nothing
+    // to a parts-list question, costs about half the prompt, and is the one input a
+    // fixed seed cannot stabilise.
+    AI_RESPONSE response = provider->Query( prompt );
 
     if( response.success )
         return response.text;
@@ -1002,9 +999,19 @@ void DIALOG_BOM_OPTIMIZER::OnAnalyzeClick( wxCommandEvent& aEvent )
               wxT( "- Only emit changes you are confident about.\n" )
               wxT( "- If no changes are recommended, return an empty changes array.\n" );
 
-    wxString imageBase64;
-    if( provider->SupportsVision() )
-        imageBase64 = CaptureSchematicImage();
+    // No schematic image for a BOM review, deliberately.
+    //
+    // Consolidating a parts list is a question about values, footprints and quantities -
+    // all of which are in the text above, none of which the drawing adds to. The picture
+    // was costing roughly half the prompt (4676 prompt tokens for 6904 characters of
+    // text) and buying nothing.
+    //
+    // It also made the analysis unrepeatable. The request is seeded so the same board
+    // gives the same answer, but a seed only pins the sampler - it cannot help if the
+    // input differs, and a freshly rendered bitmap is not guaranteed identical between
+    // runs. The same 6904-character prompt was measured returning 149 tokens on one run
+    // and exhausting all 24576 on the next.
+    const wxString imageBase64;
 
     m_suggestionsOutput->SetValue( wxT( ">> ANALYZING WITH AI...\n\n[PROCESSING - PLEASE WAIT]\n" ) );
     m_progressGauge->SetValue( 50 );
