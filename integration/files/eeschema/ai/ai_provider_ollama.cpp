@@ -30,6 +30,28 @@ static size_t WriteCallbackOllama( void* contents, size_t size, size_t nmemb, st
 }
 
 
+/**
+ * Is the caller going to parse this reply as JSON rather than show it as prose?
+ *
+ * The BOM Optimizer, Design Review and Power Analysis dialogs close their prompt with
+ * "Return your response as JSON only (no Markdown, no code fences)" and then run the
+ * reply through a strict parser. Only the tail is examined, so a schematic that happens
+ * to mention JSON somewhere in a field cannot switch the whole request into JSON mode.
+ */
+static bool PromptWantsJson( const wxString& aPrompt )
+{
+    const size_t window = 2000;
+    wxString tail = aPrompt.length() > window
+                            ? aPrompt.Right( window )
+                            : aPrompt;
+    tail.MakeLower();
+
+    return tail.Contains( wxT( "json only" ) )
+           || tail.Contains( wxT( "as json" ) )
+           || tail.Contains( wxT( "no code fences" ) );
+}
+
+
 OLLAMA_PROVIDER::OLLAMA_PROVIDER()
 {
     m_config.apiEndpoint = wxT( "http://localhost:11434" );
@@ -214,7 +236,46 @@ AI_RESPONSE OLLAMA_PROVIDER::QueryWithImage( const wxString& aPrompt,
     json options;
     options["temperature"] = m_config.temperature;
     options["num_predict"] = m_config.maxTokens;
+
+    // num_ctx has to be set explicitly. Without it Ollama uses a small default, and a
+    // schematic context - plus anything the retrieval proxy injects - silently overflows
+    // it: the prompt is truncated and the model runs out of room before it answers. That
+    // is what made the BOM Optimizer report FAILED while the same request succeeded
+    // standalone with a larger window.
+    //
+    // Sized from the prompt so the whole thing fits alongside the reply, then rounded up
+    // to a power of two and clamped. A reasoning model spends a large part of its budget
+    // thinking before it emits anything, so the headroom matters.
+    const size_t promptTokensEstimate = aPrompt.length() / 3;   // ~3 chars/token, conservative
+    size_t needed = promptTokensEstimate + static_cast<size_t>( m_config.maxTokens ) + 1024;
+
+    size_t numCtx = 8192;
+    while( numCtx < needed && numCtx < 65536 )
+        numCtx *= 2;
+
+    options["num_ctx"] = numCtx;
     requestBody["options"] = options;
+
+    // Ask the model not to reason internally. Honoured by some thinking models and
+    // ignored by others - qwen3-vl ignores both this and the in-prompt /no_think switch
+    // on Ollama 0.24.0 - so it is a hint, not the fix. Sent unconditionally because
+    // Ollama accepts it for models with no thinking capability and ignores it there.
+    requestBody["think"] = false;
+
+    // Constrain decoding to JSON when the caller is going to parse the reply as JSON.
+    //
+    // This is what actually rescued the BOM Optimizer. qwen3-vl reasons at enormous
+    // length - 23 KB of it, 5340 tokens, to answer a prompt whose correct reply is
+    // {"ok":true} - so the whole 8192-token budget went on reasoning and the dialog got
+    // an empty string and reported FAILED. With format=json the same request finishes in
+    // 9 tokens with done_reason "stop", because the grammar leaves no room to think out
+    // loud first.
+    //
+    // Detected from the prompt rather than through a new interface: the dialogs that
+    // parse JSON all end with "Return your response as JSON only (no Markdown, no code
+    // fences)", and the retrieval proxy already keys off the same phrase.
+    if( PromptWantsJson( aPrompt ) )
+        requestBody["format"] = "json";
 
     // Add image if provided and model supports vision
     if( !aImageBase64.IsEmpty() && SupportsVision() )
@@ -291,14 +352,63 @@ AI_RESPONSE OLLAMA_PROVIDER::QueryWithImage( const wxString& aPrompt,
         if( responseJson.contains( "response" ) )
         {
             std::string text = responseJson["response"].get<std::string>();
+
+            // Ollama splits a thinking model's output into "response" and "thinking",
+            // and it puts the answer in the wrong one when constrained decoding stops
+            // the model from closing its reasoning block: format=json yields
+            // done_reason "stop" with an empty "response" and the JSON itself sitting in
+            // "thinking". Falling back keeps that answer instead of discarding it and
+            // reporting an empty reply.
+            //
+            // Only when the model actually finished. On done_reason "length" the
+            // thinking field holds a truncated interior monologue - 23 KB of it in the
+            // case that prompted this - and showing that as the answer would be worse
+            // than the honest "produced no output" error below.
+            if( text.empty() && responseJson.value( "done_reason", "" ) == "stop"
+                && responseJson.contains( "thinking" )
+                && responseJson["thinking"].is_string() )
+            {
+                text = responseJson["thinking"].get<std::string>();
+            }
+
             response.text = wxString::FromUTF8( text.c_str() );
-            response.success = true;
 
             // Extract token counts if available
             if( responseJson.contains( "prompt_eval_count" ) )
                 response.inputTokens = responseJson["prompt_eval_count"].get<int>();
             if( responseJson.contains( "eval_count" ) )
                 response.outputTokens = responseJson["eval_count"].get<int>();
+
+            // An empty reply is a failure, not a success with no text. A reasoning model
+            // that exhausts its budget while thinking returns exactly this - HTTP 200,
+            // done_reason "length", zero characters - and reporting it as success left
+            // callers to fail later with something misleading, such as a JSON parse
+            // error, instead of naming the real problem.
+            if( response.text.Trim().IsEmpty() )
+            {
+                const std::string doneReason = responseJson.value( "done_reason", "" );
+
+                if( doneReason == "length" )
+                {
+                    response.error = wxString::Format(
+                            wxT( "%s produced no output: it used its entire %d-token "
+                                 "budget without emitting an answer.\n\n"
+                                 "This request already asks the model not to reason "
+                                 "internally, so it is ignoring that. Raise Max Tokens in "
+                                 "CONFIG, or select a model that does not reason at all - "
+                                 "qwen2.5 rather than a qwen3 \"thinking\" model." ),
+                            model, m_config.maxTokens );
+                }
+                else
+                {
+                    response.error = wxString::Format(
+                            wxT( "%s returned an empty response." ), model );
+                }
+
+                return response;
+            }
+
+            response.success = true;
         }
         else
         {

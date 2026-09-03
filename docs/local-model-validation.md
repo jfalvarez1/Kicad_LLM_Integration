@@ -65,6 +65,43 @@ real figure is 72.5 %.
 
 ---
 
+## The failure that looked like a bug in the dialog
+
+The BOM Optimizer reported `FAILED` on every run, with `No JSON object found in response`.
+The response was not malformed — it was **empty**. Zero characters, HTTP 200.
+
+`qwen3-vl` is a *thinking* model: it reasons at length before answering, and Ollama
+returns that reasoning in a separate `thinking` field. Asked for a reply whose correct
+form is `{"ok":true}`, it produced **23 KB of internal monologue — 5,340 tokens** — before
+emitting the eleven characters of answer. On a real BOM prompt it never got that far: the
+entire 8,192-token budget went on reasoning, generation stopped at the limit
+(`done_reason: length`), and the answer field stayed empty.
+
+Two things that look like they should fix it do not. The `think: false` request parameter
+and Qwen's in-prompt `/no_think` switch are both **silently ignored** by this model on
+Ollama 0.24.0 — the reasoning still runs, and the answer is still empty.
+
+What works is constraining the decoder. With `format: "json"` the grammar leaves no room
+to think out loud, and the same request finishes in **9 tokens** with `done_reason: stop`:
+
+| request | outcome | tokens |
+|---|---|---|
+| default | empty, hit the token limit | 8192 |
+| `think: false` or `/no_think` | ignored — empty, hit the limit | 8192 |
+| large token budget | correct, after 23 KB of reasoning | 5340 |
+| `format: "json"` | correct, immediately | **9** |
+
+One wrinkle worth knowing if you script against Ollama yourself: under `format: "json"`
+the model never closes its reasoning block, so Ollama files the **answer** under
+`thinking` and leaves `response` empty. The fork reads `thinking` as a fallback, but only
+when generation completed — on a truncated reply that field holds an unfinished monologue,
+not an answer.
+
+All of this is handled for you. The dialogs that parse JSON now request constrained
+decoding automatically; nothing needs configuring.
+
+---
+
 ## What to do about it
 
 **Turn on retrieval.** `run_eeschema.bat` does this for you. It puts the relevant pages

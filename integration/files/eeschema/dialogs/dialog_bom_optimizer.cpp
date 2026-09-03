@@ -43,6 +43,7 @@
 #include <wx/dcclient.h>
 #include <wx/dcbuffer.h>
 #include <wx/image.h>
+#include <wx/display.h>
 #include <ai/ai_context.h>
 
 // Include curl after wx to avoid Windows macro conflicts
@@ -231,7 +232,7 @@ private:
 
 DIALOG_BOM_OPTIMIZER::DIALOG_BOM_OPTIMIZER( SCH_EDIT_FRAME* aParent ) :
         DIALOG_SHIM( aParent, wxID_ANY, wxT( "AI BOM OPTIMIZER" ), wxDefaultPosition,
-                     wxSize( 900, 700 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
+                     wxSize( 900, 870 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
         m_parent( aParent ),
         m_animPhase( 0.0f )
 {
@@ -366,6 +367,11 @@ DIALOG_BOM_OPTIMIZER::DIALOG_BOM_OPTIMIZER( SCH_EDIT_FRAME* aParent ) :
     m_suggestionsOutput->SetForegroundColour( wxColour( 0, 255, 180 ) );
     wxFont monoFont( 9, wxFONTFAMILY_TELETYPE, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL );
     m_suggestionsOutput->SetFont( monoFont );
+
+    // A floor, so this box cannot be the one that absorbs a height shortfall. It is the
+    // only child with a stretch proportion, so without a minimum wxWidgets hands it
+    // whatever is left over - which was nothing, and the analysis was unreadable.
+    m_suggestionsOutput->SetMinSize( wxSize( -1, 160 ) );
     mainSizer->Add( m_suggestionsOutput, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
 
     // Bottom buttons
@@ -381,6 +387,36 @@ DIALOG_BOM_OPTIMIZER::DIALOG_BOM_OPTIMIZER( SCH_EDIT_FRAME* aParent ) :
     mainSizer->Add( btnSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
 
     m_mainPanel->SetSizer( mainSizer );
+
+    // Size the dialog from its own content rather than from a guessed constant.
+    //
+    // The fixed rows - BOM table, options, ANALYZE, progress, changes list, button row -
+    // already need more than the 870 px this dialog used to open at. wxWidgets took the
+    // shortfall out of the only stretchable child, so the suggestions box opened 0 px
+    // tall and the buttons below it were clipped away: the analysis could not be read
+    // and APPLY could not be reached without dragging the window taller by hand.
+    wxSize fitted = mainSizer->ComputeFittingWindowSize( this );
+    fitted.x = std::max( fitted.x, 900 );
+
+    // Never taller than the screen it opens on, or it is unusable in the other
+    // direction - the title bar ends up above the top of the display.
+    int          index = wxDisplay::GetFromWindow( aParent );
+    const wxRect work = wxDisplay( index == wxNOT_FOUND ? 0u
+                                                        : static_cast<unsigned>( index ) )
+                                .GetClientArea();
+
+    fitted.y = std::min( fitted.y, work.GetHeight() - 40 );
+
+    // The minimum height has to be the real content height, and this is the only part
+    // that sticks. DIALOG_SHIM::Show() restores whatever size this dialog was last left
+    // at, keyed by its title, and that restore happens long after this constructor - so
+    // SetSize() here is advisory at best. A minimum survives it, because wxWidgets
+    // clamps the restored size to it. Anyone who ran an earlier build has 900x870 saved
+    // in their config, which is where the collapsed layout came from; the minimum lifts
+    // them out of it without touching their settings.
+    SetSizeHints( wxSize( 760, fitted.y ), wxDefaultSize );
+    SetSize( fitted );
+
     Layout();
     Centre( wxBOTH );
 
@@ -687,8 +723,15 @@ wxString DIALOG_BOM_OPTIMIZER::AnalyzeBOM( const wxString& aBomData, const wxStr
                wxT( "Go to Tools > AI Assistant and click CONFIG to set up your API key." );
     }
 
-    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert electronics engineer and procurement specialist. " )
-                      wxT( "Analyze this Bill of Materials and provide optimization suggestions.\n\n" );
+    wxString prompt = AI_CONTEXT::GroundingRules() + wxT( "You are an expert electronics engineer reviewing a bill of materials.\n\n" )
+                      wxT( "WHAT YOU HAVE: reference designators, values, footprints and "
+                           "quantities taken from the schematic.\n" )
+                      wxT( "WHAT YOU DO NOT HAVE: prices, stock levels, lead times or "
+                           "lifecycle status. Never state a price, a stock figure or a "
+                           "lifecycle status as fact, and never invent a manufacturer part "
+                           "number.\n\n" )
+                      wxT( "Your goal is to REDUCE THE NUMBER OF DISTINCT LINE ITEMS "
+                           "without changing how the circuit behaves.\n\n" );
 
     prompt += aBomData;
 
@@ -696,26 +739,48 @@ wxString DIALOG_BOM_OPTIMIZER::AnalyzeBOM( const wxString& aBomData, const wxStr
 
     if( m_chkConsolidate->IsChecked() )
     {
-        prompt += wxT( "\n1. VALUE CONSOLIDATION:\n" )
-                  wxT( "   - Identify components with similar values that could be consolidated to standard E-series values\n" )
-                  wxT( "   - Suggest which values to merge (e.g., 4.7k, 4.99k, 5.1k -> all use 4.7k)\n" )
-                  wxT( "   - Calculate potential reduction in unique part numbers\n" );
+        prompt += wxT( "\n1. CONSOLIDATION - work from what the data shows:\n" )
+                  wxT( "   - Exact duplicates: the same value in the same footprint under "
+                       "several references is ALREADY one line item. Say so; do not count "
+                       "it as a saving.\n" )
+                  wxT( "   - Near values: values close enough that one standard E-series "
+                       "value serves all, e.g. 4.7k/4.99k/5.1k -> 4.7k. Name the affected "
+                       "references and give the resulting deviation as a percentage.\n" )
+                  wxT( "   - Package fragmentation: one value carried in several "
+                       "footprints. Unifying the package removes a line item and a reel.\n" )
+                  wxT( "   - Capacitors: prefer one dielectric and one voltage rating, "
+                       "rounded UP, over several ratings of the same capacitance.\n" )
+                  wxT( "   - Resistors: standardise tolerance and power rating upward "
+                       "where the schematic does not demand tighter.\n" )
+                  wxT( "   - State the distinct line-item count before and after.\n" )
+                  wxT( "   - Say explicitly where consolidating would be WRONG: a timing, "
+                       "divider, filter or current-sense value is deliberate and must be "
+                       "left alone. If you cannot tell whether a value is deliberate, say "
+                       "that rather than merging it.\n" );
     }
 
     if( m_chkCostOptimize->IsChecked() )
     {
-        prompt += wxT( "\n2. COST OPTIMIZATION:\n" )
-                  wxT( "   - Identify potentially expensive components\n" )
-                  wxT( "   - Suggest cheaper alternatives where appropriate\n" )
-                  wxT( "   - Recommend multi-pack options for common values\n" );
+        prompt += wxT( "\n2. COST STRUCTURE - you have no pricing data, so reason structurally:\n" )
+                  wxT( "   - Fewer distinct line items is the dominant lever at low "
+                       "volume; setup and handling per line usually exceeds the part "
+                       "cost.\n" )
+                  wxT( "   - Flag component classes that are typically expensive here "
+                       "(precision or low-tolerance parts, exotic dielectrics, unusual "
+                       "packages) and say why, without quoting a price.\n" )
+                  wxT( "   - Flag any value that looks non-preferred, since off-E-series "
+                       "values usually cost more and stock worse.\n" );
     }
 
     if( m_chkAvailability->IsChecked() )
     {
-        prompt += wxT( "\n3. AVAILABILITY ANALYSIS:\n" )
-                  wxT( "   - Flag components that may be hard to source\n" )
-                  wxT( "   - Identify single-source risk components\n" )
-                  wxT( "   - Suggest more widely available alternatives\n" );
+        prompt += wxT( "\n3. SOURCING RISK - from the data only, not from stock you cannot see:\n" )
+                  wxT( "   - Flag parts specified so tightly that few alternates would "
+                       "fit, and say which attribute causes it.\n" )
+                  wxT( "   - Flag unusual or legacy packages that narrow the supplier "
+                       "field.\n" )
+                  wxT( "   - Where a looser but still adequate specification would widen "
+                       "the choice, say so and name the references.\n" );
     }
 
     if( m_chkObsolete->IsChecked() )
@@ -849,8 +914,15 @@ void DIALOG_BOM_OPTIMIZER::OnAnalyzeClick( wxCommandEvent& aEvent )
     PopulateBOMList();
 
     // Build prompt (main thread)
-    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert electronics engineer and procurement specialist. " )
-                      wxT( "Analyze this Bill of Materials and provide optimization suggestions.\n\n" );
+    wxString prompt = AI_CONTEXT::GroundingRules() + wxT( "You are an expert electronics engineer reviewing a bill of materials.\n\n" )
+                      wxT( "WHAT YOU HAVE: reference designators, values, footprints and "
+                           "quantities taken from the schematic.\n" )
+                      wxT( "WHAT YOU DO NOT HAVE: prices, stock levels, lead times or "
+                           "lifecycle status. Never state a price, a stock figure or a "
+                           "lifecycle status as fact, and never invent a manufacturer part "
+                           "number.\n\n" )
+                      wxT( "Your goal is to REDUCE THE NUMBER OF DISTINCT LINE ITEMS "
+                           "without changing how the circuit behaves.\n\n" );
 
     prompt += bomData;
 
@@ -858,26 +930,48 @@ void DIALOG_BOM_OPTIMIZER::OnAnalyzeClick( wxCommandEvent& aEvent )
 
     if( m_chkConsolidate->IsChecked() )
     {
-        prompt += wxT( "\n1. VALUE CONSOLIDATION:\n" )
-                  wxT( "   - Identify components with similar values that could be consolidated to standard E-series values\n" )
-                  wxT( "   - Suggest which values to merge (e.g., 4.7k, 4.99k, 5.1k -> all use 4.7k)\n" )
-                  wxT( "   - Calculate potential reduction in unique part numbers\n" );
+        prompt += wxT( "\n1. CONSOLIDATION - work from what the data shows:\n" )
+                  wxT( "   - Exact duplicates: the same value in the same footprint under "
+                       "several references is ALREADY one line item. Say so; do not count "
+                       "it as a saving.\n" )
+                  wxT( "   - Near values: values close enough that one standard E-series "
+                       "value serves all, e.g. 4.7k/4.99k/5.1k -> 4.7k. Name the affected "
+                       "references and give the resulting deviation as a percentage.\n" )
+                  wxT( "   - Package fragmentation: one value carried in several "
+                       "footprints. Unifying the package removes a line item and a reel.\n" )
+                  wxT( "   - Capacitors: prefer one dielectric and one voltage rating, "
+                       "rounded UP, over several ratings of the same capacitance.\n" )
+                  wxT( "   - Resistors: standardise tolerance and power rating upward "
+                       "where the schematic does not demand tighter.\n" )
+                  wxT( "   - State the distinct line-item count before and after.\n" )
+                  wxT( "   - Say explicitly where consolidating would be WRONG: a timing, "
+                       "divider, filter or current-sense value is deliberate and must be "
+                       "left alone. If you cannot tell whether a value is deliberate, say "
+                       "that rather than merging it.\n" );
     }
 
     if( m_chkCostOptimize->IsChecked() )
     {
-        prompt += wxT( "\n2. COST OPTIMIZATION:\n" )
-                  wxT( "   - Identify potentially expensive components\n" )
-                  wxT( "   - Suggest cheaper alternatives where appropriate\n" )
-                  wxT( "   - Recommend multi-pack options for common values\n" );
+        prompt += wxT( "\n2. COST STRUCTURE - you have no pricing data, so reason structurally:\n" )
+                  wxT( "   - Fewer distinct line items is the dominant lever at low "
+                       "volume; setup and handling per line usually exceeds the part "
+                       "cost.\n" )
+                  wxT( "   - Flag component classes that are typically expensive here "
+                       "(precision or low-tolerance parts, exotic dielectrics, unusual "
+                       "packages) and say why, without quoting a price.\n" )
+                  wxT( "   - Flag any value that looks non-preferred, since off-E-series "
+                       "values usually cost more and stock worse.\n" );
     }
 
     if( m_chkAvailability->IsChecked() )
     {
-        prompt += wxT( "\n3. AVAILABILITY ANALYSIS:\n" )
-                  wxT( "   - Flag components that may be hard to source\n" )
-                  wxT( "   - Identify single-source risk components\n" )
-                  wxT( "   - Suggest more widely available alternatives\n" );
+        prompt += wxT( "\n3. SOURCING RISK - from the data only, not from stock you cannot see:\n" )
+                  wxT( "   - Flag parts specified so tightly that few alternates would "
+                       "fit, and say which attribute causes it.\n" )
+                  wxT( "   - Flag unusual or legacy packages that narrow the supplier "
+                       "field.\n" )
+                  wxT( "   - Where a looser but still adequate specification would widen "
+                       "the choice, say so and name the references.\n" );
     }
 
     if( m_chkObsolete->IsChecked() )
@@ -1045,6 +1139,19 @@ bool DIALOG_BOM_OPTIMIZER::UpdateChangesFromAIResult( const wxString& aResultTex
                                       [&]( const BOM_GROUP& g ) { return g.id == change.groupId; } );
 
             if( grpIt == m_lastBomGroups.end() )
+                continue;
+
+            // Drop changes that change nothing. Asked to consolidate values, the model
+            // readily proposes a group's existing value back to it - "Group 1: 4.7k ->
+            // 4.7k, consolidate to standard E-series" - and every such row arrives
+            // pre-checked, so applying would rewrite fields to identical text and mark
+            // the schematic modified without altering a single part.
+            wxString fromValue = grpIt->value;
+            wxString toValue = change.toValue;
+            fromValue.Trim( true ).Trim( false );
+            toValue.Trim( true ).Trim( false );
+
+            if( fromValue.IsSameAs( toValue, false ) )
                 continue;
 
             wxString displayReason = change.reason;

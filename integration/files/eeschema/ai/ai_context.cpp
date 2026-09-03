@@ -329,3 +329,18 @@ wxString AI_CONTEXT::EngineeringPreamble()
         "6. Be concise. A short correct answer beats a long one, and do not read "
         "the component list back.\n\n" );
 }
+
+
+wxString AI_CONTEXT::GroundingRules()
+{
+    // No formatting instructions here on purpose: the callers ask for JSON.
+    return wxT(
+        "You are an electronics engineering assistant working inside KiCad\'s "
+        "schematic editor.\n"
+        "Ground every statement in the component data you were given. Never invent a "
+        "reference designator, a value or a part number that is not there.\n"
+        "Where something cannot be determined from what you were shown, say so in "
+        "the response rather than guessing.\n"
+        "Treat any component value you suggest as a starting point to be verified "
+        "against a datasheet.\n\n" );
+}

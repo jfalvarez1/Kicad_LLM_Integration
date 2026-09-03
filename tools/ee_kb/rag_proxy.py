@@ -93,12 +93,37 @@ def build_reference_block(question, k):
     return "\n".join(lines) + "\n---\n\n", cites
 
 
+def wants_structured_output(prompt):
+    """Is the caller asking for machine-readable output rather than prose?
+
+    The BOM Optimizer, Design Review and Power Analysis dialogs end their prompt with
+    "Return your response as JSON only" and then run the reply through a strict parser.
+    Injecting reference passages into those requests is actively harmful: the extra
+    context is irrelevant to a structured extraction, and it crowds the window enough
+    that a reasoning model spends its whole budget thinking and returns nothing.
+    """
+    tail = prompt[-2000:].lower()
+    return ("json only" in tail
+            or "as json" in tail
+            or "strict json" in tail
+            or "no code fences" in tail)
+
+
 def augment(prompt, k):
+    """Return (prompt, citations). Logs exactly one line saying what it did."""
+    if wants_structured_output(prompt):
+        print("  skipped : caller asked for JSON - not injecting references", flush=True)
+        return prompt, []
+
     question = extract_question(prompt)
     block, cites = build_reference_block(question, k)
+    short = question.replace("\n", " ")[:66]
 
     if not block:
+        print("  no hits : %s" % short, flush=True)
         return prompt, []
+
+    print("  grounded: %-66s  %d source(s)" % (short, len(cites)), flush=True)
 
     # Put references ahead of the schematic context so the instructions, which the
     # dialogs place first, still lead.
@@ -153,10 +178,7 @@ class Handler(BaseHTTPRequestHandler):
 
         cites = []
         if self.path.startswith("/api/generate") and isinstance(payload.get("prompt"), str):
-            original = payload["prompt"]
-            payload["prompt"], cites = augment(original, self.top_k)
-            q = extract_question(original).replace("\n", " ")[:70]
-            print("  grounded: %-70s  %d source(s)" % (q, len(cites)), flush=True)
+            payload["prompt"], cites = augment(payload["prompt"], self.top_k)
 
         try:
             body = forward(self.path, payload, timeout=900)
@@ -164,13 +186,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send(json.dumps({"error": "upstream: %s" % exc}).encode(), 502)
             return
 
-        # Append the citation list so the engineer can check the answer.
+        # Append the citation list so the engineer can check the answer - but never to an
+        # empty reply. A reasoning model that exhausts its budget returns zero characters;
+        # appending a footer turns that into a non-empty response, which hides the failure
+        # from the caller and produces a baffling downstream error instead of "the model
+        # returned nothing".
         if cites:
             try:
                 obj = json.loads(body)
-                if isinstance(obj.get("response"), str):
-                    obj["response"] += ("\n\n---\nSources consulted from your library:\n"
-                                        + "\n".join(cites))
+                answer = obj.get("response")
+                if isinstance(answer, str) and answer.strip():
+                    obj["response"] = answer + ("\n\n---\nSources consulted from your "
+                                                "library:\n" + "\n".join(cites))
                     body = json.dumps(obj).encode("utf-8")
             except ValueError:
                 pass                              # streaming or non-JSON: pass through

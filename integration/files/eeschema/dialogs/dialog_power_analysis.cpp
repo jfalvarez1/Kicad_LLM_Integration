@@ -43,6 +43,8 @@
 #include <wx/dcclient.h>
 #include <wx/dcbuffer.h>
 #include <wx/image.h>
+#include <wx/display.h>
+#include <algorithm>
 
 // Include curl after wx to avoid Windows macro conflicts
 #include <curl/curl.h>
@@ -226,7 +228,7 @@ private:
 
 DIALOG_POWER_ANALYSIS::DIALOG_POWER_ANALYSIS( SCH_EDIT_FRAME* aParent ) :
         DIALOG_SHIM( aParent, wxID_ANY, wxT( "AI POWER ANALYSIS" ), wxDefaultPosition,
-                     wxSize( 900, 800 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
+                     wxSize( 900, 940 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
         m_parent( aParent ),
         m_animPhase( 0.0f ),
         m_totalSystemPower( 0.0 )
@@ -352,6 +354,11 @@ DIALOG_POWER_ANALYSIS::DIALOG_POWER_ANALYSIS( SCH_EDIT_FRAME* aParent ) :
     m_analysisOutput->SetForegroundColour( wxColour( 0, 255, 180 ) );
     wxFont monoFont( 9, wxFONTFAMILY_TELETYPE, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL );
     m_analysisOutput->SetFont( monoFont );
+
+    // A floor, so this box cannot be the one that absorbs a height shortfall. It is the
+    // only child with a stretch proportion, so without a minimum wxWidgets hands it
+    // whatever is left over - which was nothing, and the analysis was unreadable.
+    m_analysisOutput->SetMinSize( wxSize( -1, 160 ) );
     mainSizer->Add( m_analysisOutput, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
 
     // Bottom buttons
@@ -364,6 +371,29 @@ DIALOG_POWER_ANALYSIS::DIALOG_POWER_ANALYSIS( SCH_EDIT_FRAME* aParent ) :
     mainSizer->Add( btnSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 15 );
 
     m_mainPanel->SetSizer( mainSizer );
+
+    // Size from the content, and make that size the minimum. Same defect the BOM
+    // Optimizer had: the fixed rows need more height than the dialog opened with, so
+    // wxWidgets took the shortfall out of the only stretchable child and the analysis
+    // box came up 0 px tall with the buttons clipped below it.
+    //
+    // The minimum is the part that matters. DIALOG_SHIM::Show() restores the size this
+    // dialog was last left at, keyed by its title, well after this constructor runs, so
+    // SetSize() alone is overridden - but wxWidgets clamps that restored size to the
+    // minimum set here.
+    wxSize fitted = mainSizer->ComputeFittingWindowSize( this );
+    fitted.x = std::max( fitted.x, 900 );
+
+    int          index = wxDisplay::GetFromWindow( aParent );
+    const wxRect work = wxDisplay( index == wxNOT_FOUND ? 0u
+                                                        : static_cast<unsigned>( index ) )
+                                .GetClientArea();
+
+    fitted.y = std::min( fitted.y, work.GetHeight() - 40 );
+
+    SetSizeHints( wxSize( 700, fitted.y ), wxDefaultSize );
+    SetSize( fitted );
+
     Layout();
     Centre( wxBOTH );
 
@@ -696,7 +726,7 @@ wxString DIALOG_POWER_ANALYSIS::AnalyzePower( const wxString& aPowerData )
                wxT( "Go to Tools > AI Assistant and click CONFIG to set up your API key." );
     }
 
-    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert power electronics engineer. " )
+    wxString prompt = AI_CONTEXT::GroundingRules() + wxT( "You are an expert power electronics engineer. " )
                       wxT( "Analyze the power distribution of this schematic.\n\n" );
 
     prompt += aPowerData;
@@ -825,7 +855,7 @@ void DIALOG_POWER_ANALYSIS::OnAnalyzeClick( wxCommandEvent& aEvent )
         return;
     }
 
-    wxString prompt = AI_CONTEXT::EngineeringPreamble() + wxT( "You are an expert power electronics engineer. " )
+    wxString prompt = AI_CONTEXT::GroundingRules() + wxT( "You are an expert power electronics engineer. " )
                       wxT( "Analyze the power distribution of this schematic.\n\n" );
 
     prompt += powerData;

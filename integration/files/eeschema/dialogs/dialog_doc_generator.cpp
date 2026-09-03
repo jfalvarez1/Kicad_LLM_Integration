@@ -278,7 +278,7 @@ const wxString DIALOG_DOC_GENERATOR::DOC_TYPE_FULL_REPORT = wxT( "Full Technical
 
 DIALOG_DOC_GENERATOR::DIALOG_DOC_GENERATOR( SCH_EDIT_FRAME* aParent ) :
         DIALOG_SHIM( aParent, wxID_ANY, wxT( "DOCUMENTATION GENERATOR" ), wxDefaultPosition,
-                     wxSize( 850, 750 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
+                     wxSize( 850, 900 ), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER ),
         m_parent( aParent ),
         m_animPhase( 0.0f )
 {

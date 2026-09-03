@@ -49,6 +49,17 @@ namespace AI_CONTEXT
      * separate what the schematic says from what it is guessing.
      */
     wxString EngineeringPreamble();
+
+    /**
+     * The grounding rules only, with no formatting instructions.
+     *
+     * For dialogs that parse a machine-readable reply. EngineeringPreamble() tells the
+     * model to show its working in prose, which directly contradicts "return JSON only"
+     * and made those dialogs fail to parse the response. This keeps the parts that are
+     * compatible with any output shape - do not invent reference designators or values,
+     * say when something cannot be determined - and drops the rest.
+     */
+    wxString GroundingRules();
 }
 
 #endif // AI_CONTEXT_H
