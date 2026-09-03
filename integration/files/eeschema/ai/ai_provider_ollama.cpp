@@ -233,9 +233,25 @@ AI_RESPONSE OLLAMA_PROVIDER::QueryWithImage( const wxString& aPrompt,
     requestBody["stream"] = false;
 
     // Add options
+    const bool wantsJson = PromptWantsJson( aPrompt );
+
     json options;
     options["temperature"] = m_config.temperature;
     options["num_predict"] = m_config.maxTokens;
+
+    // Make a parsed reply repeatable by pinning the sampler, not by cooling it.
+    //
+    // Sampling made the BOM Optimizer unrepeatable - the same board proposed a real
+    // consolidation on one run and "no changes" on the next. The obvious fix, greedy
+    // decoding, is not available: measured against this model with format=json,
+    // temperature 0 returns zero characters, so it trades a varying answer for no answer
+    // at all. A fixed seed leaves the distribution alone and just stops it wandering, so
+    // the same schematic gives the same analysis twice.
+    //
+    // Not applied to the prose dialogs, where a fresh phrasing on a re-ask is useful
+    // rather than a defect.
+    if( wantsJson )
+        options["seed"] = 42;
 
     // num_ctx has to be set explicitly. Without it Ollama uses a small default, and a
     // schematic context - plus anything the retrieval proxy injects - silently overflows
@@ -274,7 +290,7 @@ AI_RESPONSE OLLAMA_PROVIDER::QueryWithImage( const wxString& aPrompt,
     // Detected from the prompt rather than through a new interface: the dialogs that
     // parse JSON all end with "Return your response as JSON only (no Markdown, no code
     // fences)", and the retrieval proxy already keys off the same phrase.
-    if( PromptWantsJson( aPrompt ) )
+    if( wantsJson )
         requestBody["format"] = "json";
 
     // Add image if provided and model supports vision

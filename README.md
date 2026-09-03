@@ -59,6 +59,45 @@ remembered.
 Keys are stored in `%APPDATA%\kicad\ai_providers.ini`, outside this repository. They are
 never committed, and a pre-commit hook blocks credentials from being added by accident.
 
+> **A Claude Pro or Max subscription is not an API key.** That subscription covers
+> claude.ai and Claude Code; this fork calls the Anthropic API directly, which is metered
+> separately and needs a key from [console.anthropic.com](https://console.anthropic.com)
+> with credits on it. Same for ChatGPT Plus and the OpenAI API. Nothing here can bill
+> against a subscription you already pay for.
+
+#### Setting a key without pasting it anywhere it could leak
+
+Put it straight into the file — you never have to type it into a chat window, a terminal
+or a browser form:
+
+1. Open `%APPDATA%\kicad\ai_providers.ini` in a text editor.
+2. Under `[Claude]`, set `ApiKey=` to your key.
+3. Save. Restart eeschema if it is open.
+
+```ini
+[Claude]
+ApiKey=sk-ant-...
+Model=claude-opus-5
+MaxTokens=16000
+```
+
+Then confirm it works, without spending anything:
+
+```
+python tools/check_claude.py            # is the key valid, which models can it reach
+python tools/check_claude.py --ask      # send one tiny real request (costs a fraction of a cent)
+```
+
+The file lives outside this repository, is never committed, and a pre-commit hook blocks
+keys from being added by accident. `check_claude.py` never prints the key.
+
+| Model | When |
+| --- | --- |
+| `claude-haiku-4-5` | quick questions, cheapest |
+| `claude-sonnet-5` | everyday default, good value |
+| `claude-opus-5` | a design review you are going to act on |
+| `claude-opus-4-8` | previous generation, if you want it |
+
 ### Which local model?
 
 **Check your free VRAM first.** A desktop with several browsers open can hold 15–18 GB on

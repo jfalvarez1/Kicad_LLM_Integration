@@ -114,11 +114,13 @@ bool CLAUDE_PROVIDER::SupportsVision() const
 std::vector<wxString> CLAUDE_PROVIDER::GetAvailableModels() const
 {
     return {
+        // Ordered cheapest-effort-last: Haiku for quick questions, Opus for a review you
+        // are going to act on. Fable is deliberately absent - it burns through tokens
+        // fast enough to be a poor default for interactive schematic work.
         wxT( "claude-opus-5" ),
         wxT( "claude-sonnet-5" ),
-        wxT( "claude-opus-4-8" ),
         wxT( "claude-haiku-4-5" ),
-        wxT( "claude-fable-5" )
+        wxT( "claude-opus-4-8" )
     };
 }
 
