@@ -8,6 +8,10 @@
 #include <wx/clntdata.h>
 #include <wx/dialog.h>
 #include <wx/spinctrl.h>
+#include <wx/app.h>
+#include <atomic>
+#include <memory>
+#include <thread>
 
 
 
@@ -118,20 +122,42 @@ public:
 
         mainSizer->AddSpacer( AI_SPACING::MD );
 
+        // Result of the connection test. Starts with real text rather than an empty
+        // string: this label reports its own best size from its content, so an empty one
+        // would reserve no height and the row would appear out of nowhere on first use.
+        m_testResult = new AI_TRANSPARENT_LABEL( panel, wxID_ANY, wxT( "Not tested yet." ) );
+        m_testResult->SetForegroundColour( AI_COLORS::TEXT_SECONDARY );
+        mainSizer->Add( m_testResult, 0, wxEXPAND | wxLEFT | wxRIGHT, AI_SPACING::LG );
+
+        mainSizer->AddSpacer( AI_SPACING::SM );
+
         wxBoxSizer* btnSizer = new wxBoxSizer( wxHORIZONTAL );
-        AI_NEON_BUTTON* cancelBtn = new AI_NEON_BUTTON( panel, wxID_CANCEL, wxT( "CANCEL" ), AI_COLORS::NEON_PINK );
-        AI_NEON_BUTTON* saveBtn = new AI_NEON_BUTTON( panel, wxID_OK, wxT( "SAVE" ), aGlowColor );
+        m_testBtn = new AI_NEON_BUTTON( panel, wxID_ANY, wxT( "TEST" ), AI_COLORS::NEON_CYAN );
+        m_cancelBtn = new AI_NEON_BUTTON( panel, wxID_CANCEL, wxT( "CANCEL" ), AI_COLORS::NEON_PINK );
+        m_saveBtn = new AI_NEON_BUTTON( panel, wxID_OK, wxT( "SAVE" ), aGlowColor );
+        btnSizer->Add( m_testBtn, 0 );
         btnSizer->AddStretchSpacer();
-        btnSizer->Add( cancelBtn, 0, wxRIGHT, AI_SPACING::SM );
-        btnSizer->Add( saveBtn, 0 );
+        btnSizer->Add( m_cancelBtn, 0, wxRIGHT, AI_SPACING::SM );
+        btnSizer->Add( m_saveBtn, 0 );
         mainSizer->Add( btnSizer, 0, wxEXPAND | wxALL, AI_SPACING::LG );
 
         Bind( wxEVT_BUTTON, &AI_PROVIDER_SETTINGS_DIALOG::OnCancel, this, wxID_CANCEL );
         Bind( wxEVT_BUTTON, &AI_PROVIDER_SETTINGS_DIALOG::OnSave, this, wxID_OK );
+        Bind( wxEVT_BUTTON, &AI_PROVIDER_SETTINGS_DIALOG::OnTest, this, m_testBtn->GetId() );
+
+        m_alive = std::make_shared<std::atomic<bool>>( true );
 
         Fit();
         SetMinSize( wxSize( 520, -1 ) );
         Centre( wxBOTH );
+    }
+
+    ~AI_PROVIDER_SETTINGS_DIALOG() override
+    {
+        // A test request can still be in flight; this tells its completion handler that
+        // the controls it wants to update no longer exist.
+        if( m_alive )
+            m_alive->store( false );
     }
 
     const AI_PROVIDER_CONFIG& GetConfig() const { return m_config; }
@@ -142,10 +168,17 @@ private:
         EndModal( wxID_CANCEL );
     }
 
-    void OnSave( wxCommandEvent& )
+    /**
+     * Read the controls into a config. Returns false, having complained, if a value is
+     * unusable. Shared by SAVE and TEST so the test exercises exactly what is on screen
+     * rather than what was last saved - the whole point is to try a key before keeping it.
+     */
+    bool CollectConfig( AI_PROVIDER_CONFIG& aOut )
     {
+        aOut = m_config;
+
         if( m_apiKeyCtrl )
-            m_config.apiKey = m_apiKeyCtrl->GetValue();
+            aOut.apiKey = m_apiKeyCtrl->GetValue();
 
         if( m_endpointCtrl )
         {
@@ -156,22 +189,140 @@ private:
             {
                 wxMessageBox( wxT( "Endpoint cannot be empty." ), wxT( "Settings" ),
                               wxOK | wxICON_WARNING, this );
-                return;
+                return false;
             }
 
-            m_config.apiEndpoint = endpoint;
+            aOut.apiEndpoint = endpoint;
         }
 
         if( m_timeoutCtrl )
-            m_config.timeoutSeconds = m_timeoutCtrl->GetValue();
+            aOut.timeoutSeconds = m_timeoutCtrl->GetValue();
 
         if( m_maxTokensCtrl )
-            m_config.maxTokens = m_maxTokensCtrl->GetValue();
+            aOut.maxTokens = m_maxTokensCtrl->GetValue();
 
         if( m_tempCtrl )
-            m_config.temperature = static_cast<float>( m_tempCtrl->GetValue() );
+            aOut.temperature = static_cast<float>( m_tempCtrl->GetValue() );
 
+        return true;
+    }
+
+    void OnSave( wxCommandEvent& )
+    {
+        AI_PROVIDER_CONFIG collected;
+
+        if( !CollectConfig( collected ) )
+            return;
+
+        m_config = collected;
         EndModal( wxID_OK );
+    }
+
+    /**
+     * Send one tiny request with the settings currently on screen and report what came
+     * back.
+     *
+     * Without this the only way to find out whether a key works is to run a real analysis
+     * and have it fail several seconds later with a message about JSON. The reply is
+     * capped at a few tokens, so the cost is a fraction of a cent.
+     */
+    void OnTest( wxCommandEvent& )
+    {
+        AI_PROVIDER_CONFIG cfg;
+
+        if( !CollectConfig( cfg ) )
+            return;
+
+        if( m_providerType != AI_PROVIDER_TYPE::OLLAMA && cfg.apiKey.Trim().IsEmpty() )
+        {
+            SetTestResult( wxT( "No API key entered." ), AI_COLORS::NEON_PINK );
+            return;
+        }
+
+        std::shared_ptr<AI_PROVIDER> provider =
+                AI_PROVIDER_MANAGER::Instance().GetProvider( m_providerType );
+
+        if( !provider )
+        {
+            SetTestResult( wxT( "Provider unavailable." ), AI_COLORS::NEON_PINK );
+            return;
+        }
+
+        // Enough headroom that a reasoning model is not cut off mid-thought. 64 was not:
+        // qwen3-vl spent the whole budget reasoning and returned nothing, so a perfectly
+        // good Ollama setup reported "produced no output" and looked broken.
+        cfg.maxTokens = 256;
+
+        // The provider instance is shared, so its configuration is put back when the test
+        // finishes: the user may still press CANCEL, and a test must not quietly apply the
+        // key it was only trying. SAVE and CANCEL are disabled meanwhile, so the dialog
+        // cannot close and commit a config that the restore would then overwrite.
+        const AI_PROVIDER_CONFIG saved = provider->GetConfig();
+        provider->Configure( cfg );
+
+        EnableButtons( false );
+        SetTestResult( wxT( "Testing..." ), AI_COLORS::TEXT_SECONDARY );
+
+        std::shared_ptr<std::atomic<bool>> alive = m_alive;
+
+        std::thread(
+                [this, provider, saved, alive]()
+                {
+                    // Phrased as a JSON request on purpose. It is the same shape the BOM
+                    // Optimizer, Design Review and Power Analysis send, so the test
+                    // exercises the path those dialogs actually use - and on Ollama it
+                    // takes the constrained-decoding route, which answers in about nine
+                    // tokens instead of thousands spent reasoning first.
+                    const AI_RESPONSE reply = provider->Query(
+                            wxT( "Return your response as JSON only (no code fences), "
+                                 "exactly this: {\"ok\": true}" ) );
+
+                    wxTheApp->CallAfter(
+                            [this, provider, saved, alive, reply]()
+                            {
+                                provider->Configure( saved );
+
+                                if( !alive->load() )
+                                    return;      // dialog closed while the request was out
+
+                                EnableButtons( true );
+
+                                if( reply.success )
+                                {
+                                    SetTestResult(
+                                            wxString::Format( wxT( "Works. %s replied (%d tokens in, %d out)." ),
+                                                              provider->GetName(),
+                                                              reply.inputTokens, reply.outputTokens ),
+                                            AI_COLORS::NEON_GREEN );
+                                }
+                                else
+                                {
+                                    SetTestResult( wxT( "Failed - see the message for details." ),
+                                                   AI_COLORS::NEON_PINK );
+                                    wxMessageBox( reply.error, wxT( "Connection test failed" ),
+                                                  wxOK | wxICON_ERROR, this );
+                                }
+                            } );
+                } )
+                .detach();
+    }
+
+    void SetTestResult( const wxString& aText, const wxColour& aColour )
+    {
+        m_testResult->SetForegroundColour( aColour );
+        m_testResult->SetLabel( aText );
+
+        // SetLabel() re-derives this label's minimum size from its text, so the row it
+        // sits in has to be re-flowed or a longer message is simply clipped.
+        Layout();
+        m_testResult->Refresh();
+    }
+
+    void EnableButtons( bool aEnable )
+    {
+        m_testBtn->Enable( aEnable );
+        m_saveBtn->Enable( aEnable );
+        m_cancelBtn->Enable( aEnable );
     }
 
 private:
@@ -182,6 +333,14 @@ private:
     wxSpinCtrl*         m_timeoutCtrl;
     wxSpinCtrl*         m_maxTokensCtrl;
     wxSpinCtrlDouble*   m_tempCtrl;
+
+    AI_NEON_BUTTON*       m_testBtn = nullptr;
+    AI_NEON_BUTTON*       m_saveBtn = nullptr;
+    AI_NEON_BUTTON*       m_cancelBtn = nullptr;
+    AI_TRANSPARENT_LABEL* m_testResult = nullptr;
+
+    // Tells an in-flight test that the dialog it would update is gone.
+    std::shared_ptr<std::atomic<bool>> m_alive;
 };
 }
 

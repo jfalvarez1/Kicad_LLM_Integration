@@ -271,8 +271,14 @@ AI_RESPONSE CLAUDE_PROVIDER::QueryWithImage( const wxString& aPrompt,
             }
             else if( httpStatus == 401 || httpStatus == 403 )
             {
+                // Worth spelling out: a Pro or Max subscription is the single most common
+                // thing people try here, and it cannot work. That plan covers claude.ai
+                // and Claude Code; this is the API, which is metered separately.
                 response.error = wxString::Format(
-                        wxT( "Claude rejected the API key (HTTP %ld, %s): %s" ),
+                        wxT( "Claude rejected the API key (HTTP %ld, %s): %s\n\n"
+                             "If you are using a Claude Pro or Max subscription, that is "
+                             "the cause - a subscription is not an API key. This needs a "
+                             "key from console.anthropic.com with credits on it." ),
                         httpStatus, type, msg );
             }
             else
